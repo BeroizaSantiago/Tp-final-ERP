@@ -14,7 +14,6 @@ use Endroid\QrCode\Writer\PngWriter;
 use Illuminate\Http\Request;
 use App\Models\Clients\Client;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
-use App\Http\Controllers\Auth\RegisteredUserController;
 use App\Http\Controllers\UserController;
 
 Route::get('/media/{path}', function (string $path) {
@@ -31,8 +30,6 @@ Route::get('/media/{path}', function (string $path) {
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthenticatedSessionController::class, 'create'])->name('login');
     Route::post('/login', [AuthenticatedSessionController::class, 'store']);
-    Route::get('/register', [RegisteredUserController::class, 'create'])->name('register');
-    Route::post('/register', [RegisteredUserController::class, 'store']);
 });
 
 Route::middleware('auth')->group(function () {

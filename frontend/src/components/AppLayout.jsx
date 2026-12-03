@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { SidebarChat } from '../features/ai/SidebarChat'
 
 import { Icon, OutlinedIcon } from './icons'
 import { Logo } from './Logo'
@@ -135,6 +136,8 @@ function UserMenu({ onLogout }) {
 
 /** Estructura de las pantallas internas: menú lateral, barra superior y contenido. */
 export function AppLayout() {
+  const [chatOpen, setChatOpen] = useState(false)
+  const { user } = useAuth()
   const { logout } = useAuth()
   const location = useLocation()
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
@@ -292,20 +295,18 @@ export function AppLayout() {
         </div>
 
         <nav className="app-sidebar-nav">
+          {user?.role === 'Administrador' && (
+            <NavLink to="/usuarios" className={({ isActive }) => `app-nav-link${isActive ? ' is-active' : ''}`}>
+              <Icon name="users" size={18} />
+              <span>Usuarios</span>
+            </NavLink>
+          )}
           <NavLink
             to="/dashboard"
             className={({ isActive }) => `app-nav-link${isActive ? ' is-active' : ''}`}
           >
             <Icon name="dashboard" size={18} />
             <span>Dashboard</span>
-          </NavLink>
-
-          <NavLink
-            to="/asistente-ia"
-            className={({ isActive }) => `app-nav-link${isActive ? ' is-active' : ''}`}
-          >
-            <Icon name="sparkle" size={18} />
-            <span>Asistente IA</span>
           </NavLink>
 
           <div className="app-nav-section">
@@ -471,6 +472,13 @@ export function AppLayout() {
         </div>
       </div>
 
+      <button id="sidebar-chat-trigger" type="button" className="sidebar-chat-trigger"
+        aria-label="Abrir asistente IA" title="Asistente IA" aria-haspopup="dialog"
+        aria-expanded={chatOpen} aria-controls="sidebar-chat"
+        onClick={() => { setChatOpen(true); setMobileNavOpen(false) }}>
+        <Icon name="sparkle" size={24} />
+      </button>
+      <SidebarChat open={chatOpen} onClose={() => setChatOpen(false)} />
       {mobileNavOpen ? (
         <button className="app-nav-scrim" type="button" onClick={() => setMobileNavOpen(false)} aria-label="Cerrar menú" />
       ) : null}

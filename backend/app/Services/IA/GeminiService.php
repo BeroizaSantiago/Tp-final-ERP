@@ -19,7 +19,9 @@ class GeminiService
 
         $models = $this->modelsFor($tipo);
         $eligible = $models->reject(fn ($model) => Cache::has($this->cooldownKey($model)))->values();
-        if ($eligible->isEmpty()) $eligible = $models;
+        if ($eligible->isEmpty()) {
+            throw new RuntimeException('Gemini está temporalmente en pausa. Probá nuevamente en unos minutos.');
+        }
 
         $client = $this->crearCliente($apiKey);
         $maxRetries = max(0, (int) config('gemini.max_retries', 1));

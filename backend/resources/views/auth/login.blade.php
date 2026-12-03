@@ -181,10 +181,6 @@
                     </button>
                 </form>
 
-                <p class="text-center text-muted mt-4 mb-0">
-                    ¿Todavía no tenés usuario?
-                    <a class="fw-semibold" href="{{ route('register') }}">Crear usuario</a>
-                </p>
             </div>
         </section>
     </div>

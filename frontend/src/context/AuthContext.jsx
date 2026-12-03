@@ -60,21 +60,6 @@ export function AuthProvider({ children }) {
     return response.user
   }, [])
 
-  const register = useCallback(async ({ firstName, lastName, email }) => {
-    const response = await apiRequest('/register', {
-      method: 'POST',
-      auth: false,
-      body: { first_name: firstName, last_name: lastName, email },
-    })
-
-    // El alta deja al usuario con sesión iniciada, igual que el alta web.
-    setToken(response.token)
-    setUser(response.user)
-    setStatus('authenticated')
-
-    return response
-  }, [])
-
   const logout = useCallback(async () => {
     try {
       await apiRequest('/logout', { method: 'POST' })
@@ -93,10 +78,9 @@ export function AuthProvider({ children }) {
       status,
       isAuthenticated: status === 'authenticated',
       login,
-      register,
       logout,
     }),
-    [user, status, login, register, logout],
+    [user, status, login, logout],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

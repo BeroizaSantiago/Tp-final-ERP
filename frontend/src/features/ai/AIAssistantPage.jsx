@@ -13,6 +13,7 @@ import { useMasterOptions } from '../masters/useMasterOptions'
 import { RemoteSearchSelect, useRemoteSearch } from '../sales/RemoteSearchSelect'
 import { searchClients } from '../sales/api'
 import { approveAIRequest, createAIRequest, getAIRequest } from './api'
+import { responseText } from './responseText'
 
 /**
  * Asistente bibliográfico con Gemini.
@@ -218,7 +219,7 @@ export function AIAssistantPage() {
 
   const copyResponse = async () => {
     try {
-      await navigator.clipboard.writeText(result?.respuesta ?? '')
+      await navigator.clipboard.writeText(responseText(result?.respuesta))
       toast.success('Respuesta copiada')
     } catch {
       toast.error('No se pudo copiar', 'Tu navegador no permitió acceder al portapapeles.')
@@ -484,7 +485,7 @@ export function AIAssistantPage() {
               ) : null}
 
               <div className="ai-result-text">
-                {result.respuesta || 'La consulta no devolvió texto.'}
+                {responseText(result.respuesta) || 'La consulta no devolvió texto.'}
               </div>
             </div>
           ) : (

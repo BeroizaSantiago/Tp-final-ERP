@@ -61,7 +61,6 @@ use App\Http\Controllers\Api\Clients\Catalog\ClientController;
 use App\Http\Controllers\Api\Security\UserController as SecurityUserController;
 use App\Http\Controllers\Api\Security\RoleController;
 use App\Http\Controllers\Api\Auth\SessionController;
-use App\Http\Controllers\Api\Auth\RegisterController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\IA\RequestIAController;
 
@@ -69,22 +68,23 @@ Route::get('/dashboard', DashboardController::class)->middleware('auth:sanctum')
 
 // Autenticacion del cliente React mediante tokens de Sanctum.
 Route::post('/login', [SessionController::class, 'store']);
-Route::post('/register', [RegisterController::class, 'store']);
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/user', [SessionController::class, 'me']);
     Route::post('/logout', [SessionController::class, 'destroy']);
 
 });
 
-Route::get('/security/users', [SecurityUserController::class, 'index']);
-Route::post('/security/users', [SecurityUserController::class, 'store']);
-Route::get('/security/users/{user}', [SecurityUserController::class, 'show']);
-Route::put('/security/users/{user}', [SecurityUserController::class, 'update']);
-Route::post('/security/users/{user}/toggle', [SecurityUserController::class, 'toggle']);
-Route::get('/security/roles', [RoleController::class, 'index']);
-Route::post('/security/roles', [RoleController::class, 'store']);
-Route::match(['put', 'patch'], '/security/roles/{role}', [RoleController::class, 'update']);
-Route::delete('/security/roles/{role}', [RoleController::class, 'destroy']);
+Route::middleware(['auth:sanctum', \App\Http\Middleware\RequireAdministrator::class])->group(function () {
+    Route::get('/security/users', [SecurityUserController::class, 'index']);
+    Route::post('/security/users', [SecurityUserController::class, 'store']);
+    Route::get('/security/users/{user}', [SecurityUserController::class, 'show']);
+    Route::put('/security/users/{user}', [SecurityUserController::class, 'update']);
+    Route::post('/security/users/{user}/toggle', [SecurityUserController::class, 'toggle']);
+    Route::get('/security/roles', [RoleController::class, 'index']);
+    Route::post('/security/roles', [RoleController::class, 'store']);
+    Route::match(['put', 'patch'], '/security/roles/{role}', [RoleController::class, 'update']);
+    Route::delete('/security/roles/{role}', [RoleController::class, 'destroy']);
+});
 
 
 // Documentos comerciales de venta y sus variantes.
