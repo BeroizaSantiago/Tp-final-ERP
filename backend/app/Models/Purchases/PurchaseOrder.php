@@ -23,4 +23,9 @@ class PurchaseOrder extends Model
     {
         return $this->hasMany(PurchaseOrderItem::class);
     }
+
+    public function receptions()
+    {
+        return $this->hasMany(PurchaseReception::class);
+    }
 }

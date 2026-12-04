@@ -1,4 +1,6 @@
 import { apiRequest } from '../../lib/api'
+import { API_URL } from '../../lib/config'
+import { getToken } from '../../lib/session'
 
 /**
  * API del módulo de Compras.
@@ -185,4 +187,63 @@ export function statusTone(status) {
   const match = STATUS_TONES.find(([pattern]) => pattern.test(value))
 
   return match ? match[1] : 'secondary'
+}
+
+export function listPurchaseReceptions(params = {}) {
+  const query = new URLSearchParams(params).toString()
+  return apiRequest(`/purchase-receptions${query ? `?${query}` : ''}`)
+}
+
+export function listPendingPurchaseOrders(params = {}) {
+  const query = new URLSearchParams(params).toString()
+  return apiRequest(`/purchase-receptions/pending-orders${query ? `?${query}` : ''}`)
+}
+
+export function getPurchaseReception(id) {
+  return apiRequest(`/purchase-receptions/${id}`)
+}
+
+export function createPurchaseReception(payload) {
+  return apiRequest('/purchase-receptions', { method: 'POST', body: payload,})
+}
+
+export function uploadReceptionAttachments(receptionId, files) {
+  const formData = new FormData()
+
+  files.forEach((item, index) => {
+    formData.append(`attachments[${index}][file]`, item.file)
+    formData.append(`attachments[${index}][type]`, item.type)
+
+    if (item.description) {
+      formData.append(`attachments[${index}][description]`, item.description,)
+    }
+
+    if (item.purchase_reception_item_id) {
+      formData.append(`attachments[${index}][purchase_reception_item_id]`, String(item.purchase_reception_item_id),)
+    }
+  })
+
+  return apiRequest(`/purchase-receptions/${receptionId}/attachments`, {method: 'POST', body: formData,})
+}
+
+export function deleteReceptionAttachment(receptionId, attachmentId) {
+  return apiRequest(`/purchase-receptions/${receptionId}/attachments/${attachmentId}`, { method: 'DELETE' },)
+}
+
+export async function downloadReceptionAttachment(receptionId, attachmentId) {
+  const response = await fetch(
+    `${API_URL}/purchase-receptions/${receptionId}/attachments/${attachmentId}`,
+    {
+      headers: {
+        Accept: '*/*',
+        ...(getToken() ? { Authorization: `Bearer ${getToken()}` } : {}),
+      },
+    },
+  )
+
+  if (!response.ok) {
+    throw new Error('No se pudo descargar el archivo adjunto.')
+  }
+
+  return response.blob()
 }
