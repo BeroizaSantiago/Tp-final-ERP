@@ -30,7 +30,9 @@ const MASTER_ENTRIES = menuMasters().map((config) => ({
 /** Contenido del desplegable "Compras", en el orden pedido. */
 const PURCHASE_ENTRIES = [
   { to: '/compras', label: 'Compras', icon: 'receipt' },
+  { to: '/compras/nueva', label: 'Nueva compra', icon: 'add' },
   { to: '/ordenes', label: 'Órdenes de compra', icon: 'fileList' },
+  { to: '/recepciones', label: 'Recepciones de productos', icon: 'stack' },
   { to: '/gastos', label: 'Gastos varios', icon: 'money' },
   { to: '/proveedores', label: 'Proveedores', icon: 'users' },
   { to: '/tipos-de-gasto', label: 'Tipos de gasto', icon: 'priceTag' },

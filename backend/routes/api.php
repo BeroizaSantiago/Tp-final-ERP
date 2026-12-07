@@ -63,6 +63,7 @@ use App\Http\Controllers\Api\Security\RoleController;
 use App\Http\Controllers\Api\Auth\SessionController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\IA\RequestIAController;
+use App\Http\Controllers\Api\Purchases\Receipts\PurchaseReceptionController;
 
 Route::get('/dashboard', DashboardController::class)->middleware('auth:sanctum');
 
@@ -282,7 +283,15 @@ Route::get('/demo/purchase-orders/{purchaseOrder}', function ($purchaseOrder) {
 });
 Route::middleware('auth:sanctum')->post('/purchases/{purchase}/payments', [PurchaseController::class, 'storePayment']);
 
+Route::get('/purchases/filter-options', [PurchaseController::class, 'filterOptions']);
 
+Route::get('/purchase-receptions/pending-orders', [PurchaseReceptionController::class, 'pendingOrders']);
+Route::get('/purchase-receptions', [PurchaseReceptionController::class, 'index']);
+Route::post('/purchase-receptions', [PurchaseReceptionController::class, 'store']);
+Route::get('/purchase-receptions/{purchaseReception}', [PurchaseReceptionController::class, 'show']);
+Route::post('/purchase-receptions/{purchaseReception}/attachments', [PurchaseReceptionController::class, 'uploadAttachments']);
+Route::delete('/purchase-receptions/{purchaseReception}/attachments/{attachment}', [PurchaseReceptionController::class, 'deleteAttachment']);
+Route::get('/purchase-receptions/{purchaseReception}/attachments/{attachment}', [PurchaseReceptionController::class, 'downloadAttachment']);
 
 Route::get('/providers', [ProviderController::class, 'index']);
 Route::post('/providers', [ProviderController::class, 'store']);

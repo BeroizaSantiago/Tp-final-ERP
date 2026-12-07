@@ -24,4 +24,11 @@ class PurchaseOrderItem extends Model
     {
         return $this->belongsTo(Product::class);
     }
+
+    public function receptionItems()
+    {
+        return $this->hasMany(
+            PurchaseReceptionItem::class,'purchase_order_item_id'
+        );
+    }
 }

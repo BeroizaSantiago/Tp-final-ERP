@@ -7,6 +7,7 @@ import { useToast } from '../../context/ToastContext'
 import { ApiError } from '../../lib/api'
 import { money } from '../../lib/format'
 import { RemoteSearchSelect, useRemoteSearch } from './RemoteSearchSelect'
+import { ProviderFormModal } from './ProviderFormModal'
 import { createPurchase, getProduct, listStockLocations, searchProducts, searchProviders, variantColor, variantLabel } from './api'
 
 const RECEIPT_TYPES = ['Factura', 'Nota de Crédito', 'Nota de Débito', 'Ticket', 'Recibo', 'Sin Factura']
@@ -182,6 +183,7 @@ export function PurchaseFormPage() {
     currency_name: 'Pesos',
   })
   const [provider, setProvider] = useState(null)
+  const [creatingProvider, setCreatingProvider] = useState(false)
   const [items, setItems] = useState([emptyItem()])
   const [stockLocations, setStockLocations] = useState([])
   const [perception, setPerception] = useState({
@@ -323,6 +325,7 @@ export function PurchaseFormPage() {
   }
 
   return (
+    <>
     <form onSubmit={handleSubmit} noValidate>
       <div className="page-head">
         <div>
@@ -346,6 +349,16 @@ export function PurchaseFormPage() {
               setProvider(picked)
               setValues((current) => ({ ...current, provider_id: picked ? picked.value : '' }))
             }}
+            action={
+              <button
+                type="button"
+                className="erp-btn erp-btn-outline erp-btn--sm"
+                onClick={() => setCreatingProvider(true)}
+              >
+                <Icon name="userAdd" size={16} />
+                Nuevo proveedor
+              </button>
+            }
           />
 
           <Select
@@ -464,5 +477,25 @@ export function PurchaseFormPage() {
         </button>
       </div>
     </form>
+
+    {creatingProvider ? (
+      <ProviderFormModal
+        mode="quick"
+        onClose={() => setCreatingProvider(false)}
+        onSaved={(saved) => {
+          // El proveedor recién creado queda elegido de una: la compra puede
+          // seguir sin salir de la pantalla.
+          const picked = {
+            value: String(saved.id),
+            label: saved.name,
+            hint: saved.identification_number ?? '',
+          }
+    
+          setProvider(picked)
+          setValues((current) => ({ ...current, provider_id: picked.value }))
+          }}
+      />
+    ) : null}
+  </>
   )
 }

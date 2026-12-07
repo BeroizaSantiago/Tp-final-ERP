@@ -24,38 +24,55 @@ class PurchaseController extends Controller
 {
     public function __construct(private readonly ProviderPaymentOrderService $paymentOrderService) {}
     
+    
     public function index(Request $request)
     {
-        $search = $request->query('search');
+    $search = $request->query('search');
 
-        $query = Purchase::query()
-            ->with('provider')
-            ->when($search, function ($query) use ($search) {
-                $query->where(function ($q) use ($search) {
-                    $q->where('full_number', 'like', "%{$search}%")
-                        ->orWhere('provider_name', 'like', "%{$search}%")
-                        ->orWhere('receipt_type_name', 'like', "%{$search}%")
-                        ->orWhere('status_name', 'like', "%{$search}%");
-                });
-            })
-            ->orderByDesc('issue_date')
-            ->orderByDesc('id');
+    $query = Purchase::query()
+        ->with('provider')
+        ->when($search, function ($query) use ($search) {
+            $query->where(function ($q) use ($search) {
+                $q->where('full_number', 'like', "%{$search}%")
+                    ->orWhere('provider_name', 'like', "%{$search}%")
+                    ->orWhere('receipt_type_name', 'like', "%{$search}%")
+                    ->orWhere('status_name', 'like', "%{$search}%");
+            });
+        })
+        ->when($request->filled('receipt_type_name'), function ($query) use ($request) {
+            $query->where('receipt_type_name', $request->query('receipt_type_name'));
+        })
+        ->when($request->filled('provider_id'), function ($query) use ($request) {
+            $query->where('provider_id', $request->query('provider_id'));
+        })
+        ->when($request->filled('currency_name'), function ($query) use ($request) {
+            $query->where('currency_name', $request->query('currency_name'));
+        })
+        ->when($request->filled('status_name'), function ($query) use ($request) {
+            $query->where('status_name', $request->query('status_name'));
+        })
+        ->orderByDesc('issue_date')
+        ->orderByDesc('id');
 
-        if ($request->boolean('lookup')) {
-            return $query->get([
-                'id',
-                'receipt_type_name',
-                'full_number',
-                'provider_name',
-                'issue_date',
-                'total_amount',
-            ]);
-        }
-
-        return $query->paginate(
-            min((int) $request->query('per_page', 20), 100)
-        );
+    if ($request->boolean('lookup')) {
+        return $query->get([
+            'id',
+            'receipt_type_name',
+            'full_number',
+            'provider_id',
+            'provider_name',
+            'currency_name',
+            'status_name',
+            'issue_date',
+            'total_amount',
+        ]);
     }
+
+    return $query->paginate(
+        min(max((int) $request->query('per_page', 20), 1), 100)
+    );
+}
+
 
     public function show(Purchase $purchase)
     {
@@ -394,4 +411,34 @@ class PurchaseController extends Controller
 
     return $purchase->fresh()->load('payments', 'provider', 'items')->setAttribute('payment_order', $order);
 }
+
+public function filterOptions()
+{
+    return response()->json([
+        'receipt_types' => Purchase::query()
+            ->whereNotNull('receipt_type_name')
+            ->where('receipt_type_name', '<>', '')
+            ->distinct()
+            ->orderBy('receipt_type_name')
+            ->pluck('receipt_type_name')
+            ->values(),
+
+        'currencies' => Purchase::query()
+            ->whereNotNull('currency_name')
+            ->where('currency_name', '<>', '')
+            ->distinct()
+            ->orderBy('currency_name')
+            ->pluck('currency_name')
+            ->values(),
+
+        'statuses' => Purchase::query()
+            ->whereNotNull('status_name')
+            ->where('status_name', '<>', '')
+            ->distinct()
+            ->orderBy('status_name')
+            ->pluck('status_name')
+            ->values(),
+    ]);
+}
+
 }

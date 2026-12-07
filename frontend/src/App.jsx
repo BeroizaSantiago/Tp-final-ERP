@@ -11,6 +11,9 @@ import { PurchaseListPage } from './features/purchases/PurchaseListPage'
 import { PurchaseFormPage } from './features/purchases/PurchaseFormPage'
 import { PurchaseDetailPage } from './features/purchases/PurchaseDetailPage'
 import { PurchasePaymentPage } from './features/purchases/PurchasePaymentPage'
+import { PurchaseReceptionListPage } from './features/purchases/PurchaseReceptionListPage'
+import { PurchaseReceptionFormPage } from './features/purchases/PurchaseReceptionFormPage'
+import { PurchaseReceptionDetailPage } from './features/purchases/PurchaseReceptionDetailPage'
 import { BookReturnPurchaseListPage } from './features/purchases/BookReturnPurchaseListPage'
 import { BookReturnPurchaseFormPage } from './features/purchases/BookReturnPurchaseFormPage'
 import { BookReturnPurchaseDetailPage } from './features/purchases/BookReturnPurchaseDetailPage'
@@ -90,6 +93,9 @@ export default function App() {
         <Route path="/devoluciones-compras/nueva" element={<BookReturnPurchaseFormPage />} />
         <Route path="/devoluciones-proveedor/:id" element={<BookReturnPurchaseDetailPage />} />
         <Route path="/devoluciones-proveedor/:id/editar" element={<BookReturnPurchaseDetailPage />} />
+        <Route path="/recepciones" element={<PurchaseReceptionListPage />} />
+        <Route path="/recepciones/nueva" element={<PurchaseReceptionFormPage />} />
+        <Route path="/recepciones/:id" element={<PurchaseReceptionDetailPage />} />
 
         <Route path="/ventas" element={<SaleListPage />} />
         <Route path="/ventas/nueva" element={<SaleFormPage />} />

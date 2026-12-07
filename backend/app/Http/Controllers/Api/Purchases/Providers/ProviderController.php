@@ -13,28 +13,49 @@ use Illuminate\Http\Request;
  */
 class ProviderController extends Controller
 {
+    
     public function index(Request $request)
     {
-        $search = trim((string) $request->query('search', ''));
+    $search = trim((string) $request->query('search', ''));
 
-        if ($request->boolean('lookup') && mb_strlen($search) < 3) {
-            return Provider::query()->whereRaw('1 = 0')->paginate(20);
-        }
-
-        return Provider::query()
-            ->when($search !== '', function ($query) use ($search) {
-                $query->where(function ($query) use ($search) {
-                    $query->where('name', 'like', "%{$search}%")
+    $query = Provider::query()
+        ->when($search !== '', function ($query) use ($search) {
+            $query->where(function ($query) use ($search) {
+                $query->where('name', 'like', "%{$search}%")
                     ->orWhere('fantasy_name', 'like', "%{$search}%")
                     ->orWhere('identification_number', 'like', "%{$search}%")
                     ->orWhere('email', 'like', "%{$search}%")
                     ->orWhere('code', 'like', "%{$search}%")
                     ->orWhere('city_name', 'like', "%{$search}%");
-                });
-            })
-            ->orderBy('name')
-            ->paginate(20);
+            });
+        })
+        ->when(
+            $request->query('is_active') !== null
+                && $request->query('is_active') !== '',
+            function ($query) use ($request) {
+                $query->where(
+                    'is_active',
+                    (int) $request->query('is_active')
+                );
+            }
+        )
+        ->orderBy('name');
+
+    // Para los selects: devolver un array plano, sin paginación.
+    if ($request->boolean('lookup')) {
+        return $query->get([
+            'id',
+            'name',
+            'fantasy_name',
+            'identification_number',
+        ]);
     }
+
+    // Para el listado habitual: mantener la búsqueda y la paginación.
+    return $query->paginate(
+        min(max((int) $request->query('per_page', 20), 1), 100)
+    );
+}
 
     public function show(Provider $provider)
     {
