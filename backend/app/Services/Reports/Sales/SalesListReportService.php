@@ -124,6 +124,7 @@ class SalesListReportService
             ->whereDate('issue_date', '>=', $filters['date_from'])->whereDate('issue_date', '<=', $filters['date_to'])
             ->whereRaw("LOWER(COALESCE(receipt_type_name, '')) NOT LIKE '%compra%'")
             ->whereRaw("LOWER(COALESCE(status_name, '')) NOT LIKE '%anul%'")
+            ->when($filters['finalized_only'] ?? false, fn (Builder $query) => $query->whereNotNull('stock_applied_at'))
             ->when($filters['client_id'] ?? null, fn (Builder $query, $id) => $query->where('client_id', $id))
             ->orderBy('issue_date')->orderBy('id');
     }

@@ -1,18 +1,40 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Icon } from '../../components/icons'
+import { listBooks } from '../books/api'
+import { RemoteSearchSelect, useRemoteSearch } from '../sales/RemoteSearchSelect'
 import { createAIRequest } from './api'
 import { responseText } from './responseText'
 import './sidebarChat.css'
 
-export function SidebarChat({ open, onClose }) {
+const stockQuestion = '¿Cuánto stock tiene este libro?'
+
+export function SidebarChat({ open, onClose, stockView }) {
   const [messages, setMessages] = useState([])
   const [draft, setDraft] = useState('')
   const [pending, setPending] = useState(false)
   const [clientId, setClientId] = useState(null)
+  const [stockBook, setStockBook] = useState(null)
   const input = useRef(null)
   const thread = useRef(null)
   const panel = useRef(null)
+  const sending = useRef(false)
+
+  const stockSearch = useRemoteSearch(async (search) => {
+    const response = await listBooks({ search, per_page: 10 })
+    return (response?.data ?? []).map((book) => ({
+      value: book.id,
+      label: book.name,
+      hint: book.bar_code,
+    }))
+  })
+
+  useEffect(() => {
+    if (!stockView) {
+      setStockBook(null)
+      setDraft((current) => current === stockQuestion ? '' : current)
+    }
+  }, [stockView])
 
   useEffect(() => {
     const dialog = panel.current
@@ -35,14 +57,19 @@ export function SidebarChat({ open, onClose }) {
   async function send(event) {
     event.preventDefault()
     const question = draft.trim()
-    if (!question || pending) return
+    if (!question || sending.current) return
+    sending.current = true
+    const stockRequest = stockView && stockBook && question === stockQuestion
     const context = messages.filter((message) => !message.error).slice(-6)
       .map((message) => `${message.label}: ${message.text.slice(0, 620)}`).join('\n')
     setDraft('')
-    setMessages((items) => [...items, { label: 'Vos', text: question }])
+    setMessages((items) => [...items, { label: 'Vos', text: stockRequest ? `¿Cuánto stock tiene ${stockBook.label}?` : question }])
     setPending(true)
     try {
-      const { data } = await createAIRequest({
+      const { data } = await createAIRequest(stockRequest ? {
+        accion: 'stock_libro',
+        product_id: stockBook.value,
+      } : {
         tipo_solicitud: 'consulta_bibliografica',
         solicitud: question,
         contexto_chat: context || null,
@@ -50,7 +77,7 @@ export function SidebarChat({ open, onClose }) {
       })
       if (!data?.respuesta) throw new Error('La consulta no devolvió texto.')
       if (data.cliente_id) setClientId(data.cliente_id)
-      else if (data.modelo_ia === 'catalogo-local' && !data.id) setClientId(null)
+      else if (!stockRequest && data.modelo_ia === 'catalogo-local' && !data.id && !data.analisis_ventas) setClientId(null)
       setMessages((items) => [...items, {
         label: data.modelo_ia === 'catalogo-local' ? 'Catálogo local' : 'Asistente',
         text: responseText(data.respuesta),
@@ -58,6 +85,7 @@ export function SidebarChat({ open, onClose }) {
     } catch (error) {
       setMessages((items) => [...items, { label: 'Error', text: error.message, error: true }])
     } finally {
+      sending.current = false
       setPending(false)
     }
   }
@@ -75,7 +103,7 @@ export function SidebarChat({ open, onClose }) {
           <Icon name="sparkle" size={32} />
           <h3>¿En qué te puedo ayudar?</h3>
           <p>Consultá por libros, autores o temas del catálogo.</p>
-          {['¿Qué libros tenemos de Tolkien?', '¿Cuántos libros de ciencia ficción tenemos en inventario?'].map((question) => (
+          {['¿Qué libros tenemos de Tolkien?', '¿Cuántos libros de ciencia ficción tenemos en inventario?', '¿Cuánto vendimos de ciencia ficción el mes pasado y qué libros conviene reponer?'].map((question) => (
             <button className="erp-btn erp-btn-outline" type="button" key={question}
               onClick={() => { setDraft(question); input.current?.focus() }}>{question}</button>
           ))}
@@ -89,6 +117,13 @@ export function SidebarChat({ open, onClose }) {
         {pending && <p role="status">Preparando respuesta…</p>}
       </div>
       <form className="sidebar-chat-form" onSubmit={send}>
+        {stockView && <RemoteSearchSelect label="Buscar libro para consultar stock"
+          placeholder="Título o ISBN" search={stockSearch.query} onSearch={stockSearch.setQuery}
+          results={stockSearch.results} loading={stockSearch.loading} selected={stockBook}
+          minChars={2} onSelect={(book) => {
+            setStockBook(book)
+            setDraft((current) => book ? stockQuestion : current === stockQuestion ? '' : current)
+          }} />}
         <textarea ref={input} className="erp-control" aria-label="Tu mensaje" placeholder="Escribí tu pregunta…" rows={2}
           maxLength={5000} value={draft} onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {

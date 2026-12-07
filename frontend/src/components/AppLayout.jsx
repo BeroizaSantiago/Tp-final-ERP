@@ -319,10 +319,11 @@ export function AppLayout() {
             >
               <Icon name="stack" size={18} />
               <span>Productos</span>
-              <Icon name={navOpen ? 'chevronUp' : 'chevronDown'} size={16} className="app-nav-caret" />
+              <Icon name="chevronDown" size={16} className="app-nav-caret" />
             </button>
 
-            <div className="app-nav-sublist" id="nav-productos" hidden={!navOpen}>
+            <div className="app-nav-sublist" id="nav-productos" inert={!navOpen ? true : undefined}>
+              <div className="app-nav-sublist-content">
               {PRODUCT_ENTRIES.map((item) => (
                 <NavLink
                   key={item.to}
@@ -347,6 +348,7 @@ export function AppLayout() {
                   <span>{item.label}</span>
                 </NavLink>
               ))}
+              </div>
             </div>
           </div>
 
@@ -360,10 +362,11 @@ export function AppLayout() {
             >
               <Icon name="cart" size={18} />
               <span>Compras</span>
-              <Icon name={comprasOpen ? 'chevronUp' : 'chevronDown'} size={16} className="app-nav-caret" />
+              <Icon name="chevronDown" size={16} className="app-nav-caret" />
             </button>
 
-            <div className="app-nav-sublist" id="nav-compras" hidden={!comprasOpen}>
+            <div className="app-nav-sublist" id="nav-compras" inert={!comprasOpen ? true : undefined}>
+              <div className="app-nav-sublist-content">
               {PURCHASE_ENTRIES.map((item) => (
                 <NavLink
                   key={item.to}
@@ -375,6 +378,7 @@ export function AppLayout() {
                   <span>{item.label}</span>
                 </NavLink>
               ))}
+              </div>
             </div>
           </div>
 
@@ -388,10 +392,11 @@ export function AppLayout() {
             >
               <Icon name="sales" size={18} />
               <span>Ventas</span>
-              <Icon name={ventasOpen ? 'chevronUp' : 'chevronDown'} size={16} className="app-nav-caret" />
+              <Icon name="chevronDown" size={16} className="app-nav-caret" />
             </button>
 
-            <div className="app-nav-sublist" id="nav-ventas" hidden={!ventasOpen}>
+            <div className="app-nav-sublist" id="nav-ventas" inert={!ventasOpen ? true : undefined}>
+              <div className="app-nav-sublist-content">
               {SALES_ENTRIES.map((item) => (
                 <NavLink
                   key={item.to}
@@ -403,6 +408,7 @@ export function AppLayout() {
                   <span>{item.label}</span>
                 </NavLink>
               ))}
+              </div>
             </div>
           </div>
 
@@ -416,10 +422,11 @@ export function AppLayout() {
             >
               <Icon name="barChart" size={18} />
               <span>Reportes</span>
-              <Icon name={reportesOpen ? 'chevronUp' : 'chevronDown'} size={16} className="app-nav-caret" />
+              <Icon name="chevronDown" size={16} className="app-nav-caret" />
             </button>
 
-            <div className="app-nav-sublist" id="nav-reportes" hidden={!reportesOpen}>
+            <div className="app-nav-sublist" id="nav-reportes" inert={!reportesOpen ? true : undefined}>
+              <div className="app-nav-sublist-content">
               {REPORT_ENTRIES.map((item) => (
                 <NavLink
                   key={item.to}
@@ -430,6 +437,7 @@ export function AppLayout() {
                   <span>{item.label}</span>
                 </NavLink>
               ))}
+              </div>
             </div>
           </div>
         </nav>
@@ -478,7 +486,8 @@ export function AppLayout() {
         onClick={() => { setChatOpen(true); setMobileNavOpen(false) }}>
         <Icon name="sparkle" size={24} />
       </button>
-      <SidebarChat open={chatOpen} onClose={() => setChatOpen(false)} />
+      <SidebarChat open={chatOpen} stockView={location.pathname === '/stock'}
+        onClose={() => setChatOpen(false)} />
       {mobileNavOpen ? (
         <button className="app-nav-scrim" type="button" onClick={() => setMobileNavOpen(false)} aria-label="Cerrar menú" />
       ) : null}

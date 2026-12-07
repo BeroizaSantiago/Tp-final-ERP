@@ -11,6 +11,8 @@ use App\Models\RequestIA;
 use App\Services\IA\CatalogContextBuilder;
 use App\Services\IA\GeminiService;
 use App\Services\IA\OpenAIService;
+use App\Services\IA\SalesForecast;
+use App\Models\Products\ProductCategory;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -25,6 +27,35 @@ class RequestIAController extends Controller
         GeminiService $gemini,
         CatalogContextBuilder $contextBuilder
     ): JsonResponse {
+        if ($request->input('accion') === 'analisis_ventas') {
+            abort_unless($request->user()?->is_active, 403, 'Necesitás una cuenta activa para consultar ventas.');
+            $data = $request->validate([
+                'mes' => ['required', 'date_format:Y-m', 'before:'.now()->format('Y-m')],
+                'category_id' => ['required', 'integer', 'exists:product_categories,id'],
+            ]);
+            $category = ProductCategory::findOrFail($data['category_id']);
+
+            return response()->json(['data' => [
+                'respuesta' => app(SalesForecast::class)->summarize($data['mes'], ['category_id' => $category->id], "género {$category->name}"),
+                'modelo_ia' => 'catalogo-local',
+            ]]);
+        }
+
+        if ($request->input('accion') === 'stock_libro') {
+            abort_unless($request->user()?->is_active, 403, 'Necesitás una cuenta activa para consultar Stock.');
+
+            $datosStock = $request->validate(['product_id' => ['required', 'integer', 'min:1']]);
+            $libro = Product::query()->find($datosStock['product_id'], ['id', 'name', 'current_stock']);
+            abort_if(!$libro, 404, 'No encontré ese libro en el catálogo.');
+
+            $unidades = (float) $libro->current_stock;
+
+            return response()->json(['data' => [
+                'respuesta' => "{$libro->name} tiene {$unidades} unidades en stock.",
+                'modelo_ia' => 'catalogo-local',
+            ]]);
+        }
+
         $datos = $request->validate([
             'tipo_solicitud' => [
                 'required',
@@ -55,6 +86,16 @@ class RequestIAController extends Controller
 
         $recomendacionDesdeChat = false;
         $esConsultaBibliografica = $datos['tipo_solicitud'] === 'consulta_bibliografica';
+        $forecast = app(SalesForecast::class);
+        if ($esConsultaBibliografica && $forecast->understands($datos['solicitud'])) {
+            abort_unless($request->user()->is_active, 403, 'Necesitás una cuenta activa para consultar ventas.');
+
+            return response()->json(['data' => [
+                'respuesta' => $forecast->answerQuestion($datos['solicitud']),
+                'modelo_ia' => 'catalogo-local',
+                'analisis_ventas' => true,
+            ]]);
+        }
         $preguntaPorCompras = $esConsultaBibliografica && preg_match('/\b(?:compras?|compr[oó]|comprado)\b/iu', $datos['solicitud']);
         $historialPorNombre = $preguntaPorCompras
             && preg_match('/\b(?:del|de la)\s+cliente\b\s*:?\s*(.*?)\s*[?!.\s]*$/isu', $datos['solicitud'], $match);
@@ -126,12 +167,6 @@ class RequestIAController extends Controller
             unset($datos['cliente_id']);
         }
 
-        if (!$sinopsisDesdeChat && !$recomendacionDesdeChat && !$historialDesdeChat && !config('gemini.api_key') && !config('openai.api_key')) {
-            return response()->json([
-                'message' => 'La IA no está configurada. Agregá GEMINI_API_KEY en backend/.env y ejecutá php artisan config:clear.',
-            ], 503);
-        }
-
         $registro = RequestIA::create([
             'usuario_id' => $usuarioId,
             'cliente_id' => $datos['cliente_id'] ?? null,
@@ -197,6 +232,7 @@ class RequestIAController extends Controller
                 $contextoExterno
             );
 
+            $consultandoProveedor = true;
             try {
                 $respuesta = $gemini->generarTexto($instruccion, $datos['tipo_solicitud']);
                 $modelo = $gemini->lastModel() ?: config('gemini.model');
@@ -209,6 +245,7 @@ class RequestIAController extends Controller
                 $respuesta = $resultado['texto'];
                 $modelo = $resultado['modelo'];
             }
+            $consultandoProveedor = false;
 
             $registro->update([
                 'estado' => 'completado',
@@ -245,15 +282,24 @@ class RequestIAController extends Controller
                 ], 201);
             }
 
+            if ($consultandoProveedor ?? false) {
+                $registro->update([
+                    'estado' => 'completado',
+                    'respuesta' => 'Por ahora no puedo generar esa respuesta. Puedo ayudarte con consultas directas sobre stock, ventas por mes o compras de un cliente. Si necesitás una redacción nueva, probá de nuevo en unos minutos.',
+                    'modelo_ia' => 'asistencia-local',
+                    'mensaje_error' => null,
+                ]);
+
+                return response()->json(['data' => $registro->fresh()], 201);
+            }
+
             $registro->update([
                 'estado' => 'error',
                 'mensaje_error' => mb_substr($e->getMessage(), 0, 5000),
             ]);
 
             return response()->json([
-                'message' => $e instanceof RuntimeException
-                    ? $e->getMessage()
-                    : 'No se pudo procesar la solicitud de IA.',
+                'message' => 'No se pudo procesar la solicitud. Probá nuevamente.',
                 'solicitud_id' => $registro->id,
             ], 502);
         }
@@ -324,7 +370,7 @@ class RequestIAController extends Controller
             ], 404);
         }
 
-        if ($requestIA->estado !== 'completado' || blank($requestIA->respuesta)) {
+        if ($requestIA->estado !== 'completado' || blank($requestIA->respuesta) || $requestIA->modelo_ia === 'asistencia-local') {
             return response()->json([
                 'message' => 'Solo se puede aprobar una respuesta completada.',
             ], 422);
