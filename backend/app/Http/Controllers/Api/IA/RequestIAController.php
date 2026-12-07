@@ -10,6 +10,9 @@ use App\Models\Products\Product;
 use App\Models\RequestIA;
 use App\Services\IA\CatalogContextBuilder;
 use App\Services\IA\GeminiService;
+use App\Services\IA\OpenAIService;
+use App\Services\IA\SalesForecast;
+use App\Models\Products\ProductCategory;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +27,35 @@ class RequestIAController extends Controller
         GeminiService $gemini,
         CatalogContextBuilder $contextBuilder
     ): JsonResponse {
+        if ($request->input('accion') === 'analisis_ventas') {
+            abort_unless($request->user()?->is_active, 403, 'Necesitás una cuenta activa para consultar ventas.');
+            $data = $request->validate([
+                'mes' => ['required', 'date_format:Y-m', 'before:'.now()->format('Y-m')],
+                'category_id' => ['required', 'integer', 'exists:product_categories,id'],
+            ]);
+            $category = ProductCategory::findOrFail($data['category_id']);
+
+            return response()->json(['data' => [
+                'respuesta' => app(SalesForecast::class)->summarize($data['mes'], ['category_id' => $category->id], "género {$category->name}"),
+                'modelo_ia' => 'catalogo-local',
+            ]]);
+        }
+
+        if ($request->input('accion') === 'stock_libro') {
+            abort_unless($request->user()?->is_active, 403, 'Necesitás una cuenta activa para consultar Stock.');
+
+            $datosStock = $request->validate(['product_id' => ['required', 'integer', 'min:1']]);
+            $libro = Product::query()->find($datosStock['product_id'], ['id', 'name', 'current_stock']);
+            abort_if(!$libro, 404, 'No encontré ese libro en el catálogo.');
+
+            $unidades = (float) $libro->current_stock;
+
+            return response()->json(['data' => [
+                'respuesta' => "{$libro->name} tiene {$unidades} unidades en stock.",
+                'modelo_ia' => 'catalogo-local',
+            ]]);
+        }
+
         $datos = $request->validate([
             'tipo_solicitud' => [
                 'required',
@@ -37,6 +69,7 @@ class RequestIAController extends Controller
                 ]),
             ],
             'solicitud' => ['required', 'string', 'max:5000'],
+            'contexto_chat' => ['nullable', 'string', 'max:4000'],
             'product_id' => ['nullable', 'integer', 'required_if:tipo_solicitud,sinopsis', Rule::exists('products', 'id'),],
             'author_id' => ['nullable', 'integer', 'required_if:tipo_solicitud,resumen_autor', Rule::exists('authors', 'id'),],
             'cliente_id' => ['nullable', 'integer', 'required_if:tipo_solicitud,recomendacion_personalizada', Rule::exists('clients', 'id')],
@@ -51,10 +84,87 @@ class RequestIAController extends Controller
             ], 401);
         }
 
-        if (!config('gemini.api_key')) {
-            return response()->json([
-                'message' => 'La IA no está configurada. Agregá GEMINI_API_KEY en backend/.env y ejecutá php artisan config:clear.',
-            ], 503);
+        $recomendacionDesdeChat = false;
+        $esConsultaBibliografica = $datos['tipo_solicitud'] === 'consulta_bibliografica';
+        $forecast = app(SalesForecast::class);
+        if ($esConsultaBibliografica && $forecast->understands($datos['solicitud'])) {
+            abort_unless($request->user()->is_active, 403, 'Necesitás una cuenta activa para consultar ventas.');
+
+            return response()->json(['data' => [
+                'respuesta' => $forecast->answerQuestion($datos['solicitud']),
+                'modelo_ia' => 'catalogo-local',
+                'analisis_ventas' => true,
+            ]]);
+        }
+        $preguntaPorCompras = $esConsultaBibliografica && preg_match('/\b(?:compras?|compr[oó]|comprado)\b/iu', $datos['solicitud']);
+        $historialPorNombre = $preguntaPorCompras
+            && preg_match('/\b(?:del|de la)\s+cliente\b\s*:?\s*(.*?)\s*[?!.\s]*$/isu', $datos['solicitud'], $match);
+        if ($historialPorNombre || ($esConsultaBibliografica
+            && preg_match('/\b(?:recom(?:end|iend)\p{L}*|sug(?:er|ier)\p{L}*)\b.*?\b(?:al|para el|a la|para la)\s+cliente\b\s*:?\s*(.*?)\s*[?!.\s]*$/isu', $datos['solicitud'], $match))) {
+            $nombre = preg_replace('/^[\s"«“]+|[\s"»”]+$/u', '', $match[1]);
+            if ($nombre === '') {
+                return response()->json(['data' => [
+                    'respuesta' => 'Decime el nombre completo del cliente para buscar su historial.',
+                    'modelo_ia' => 'catalogo-local',
+                ]]);
+            }
+            $clientes = Client::query()->where('is_active', true)->where('name', $nombre)->limit(2)->get(['id']);
+
+            if ($clientes->count() !== 1) {
+                $mensaje = $clientes->isEmpty()
+                    ? 'No encontré un cliente activo con ese nombre. Probá escribiendo su nombre completo.'
+                    : 'Hay más de un cliente con ese nombre. Elegí la cuenta desde Opciones e historial → Recomendación personalizada.';
+
+                return response()->json(['data' => ['respuesta' => $mensaje, 'modelo_ia' => 'catalogo-local']]);
+            }
+
+            $datos['cliente_id'] = $clientes->first()->id;
+            if (!$historialPorNombre) {
+                $datos['tipo_solicitud'] = 'recomendacion_personalizada';
+                $recomendacionDesdeChat = true;
+            }
+        }
+
+        $historialDesdeChat = $historialPorNombre || ($preguntaPorCompras
+            && !$recomendacionDesdeChat
+            && preg_match('/\b(?:este|ese|esta|esa)\s+cliente\b/iu', $datos['solicitud']));
+
+        $recomendacionPorContexto = $esConsultaBibliografica && !$historialDesdeChat && !$recomendacionDesdeChat
+            && preg_match('/\b(?:recom(?:end|iend)\p{L}*|sug(?:er|ier)\p{L}*)\b.*?\b(?:este|ese|esta|esa)\s+cliente\b/isu', $datos['solicitud']);
+
+        if (($historialDesdeChat || $recomendacionPorContexto) && empty($datos['cliente_id'])) {
+            return response()->json(['data' => [
+                'respuesta' => 'Primero decime a qué cliente te referís. Podés empezar con «¿Qué libros le puedo recomendar al cliente Nombre completo?».',
+                'modelo_ia' => 'catalogo-local',
+            ]]);
+        }
+
+        if ($recomendacionPorContexto) {
+            $datos['tipo_solicitud'] = 'recomendacion_personalizada';
+            $recomendacionDesdeChat = true;
+        }
+
+        $sinopsisDesdeChat = $esConsultaBibliografica && !$historialDesdeChat && !$recomendacionDesdeChat
+            && preg_match('/\bsinopsis\s+(?:para|de|sobre)\s+(?:(?:el|del)\s+)?(?:libro\s+)?(.+?)\s*[?!.]*$/iu', $datos['solicitud'], $titulo);
+
+        if ($sinopsisDesdeChat) {
+            $nombreLibro = preg_replace('/^[\s"«“]+|[\s"»”]+$/u', '', $titulo[1]);
+            $libros = Product::query()->where('is_active', true)->where('name', $nombreLibro)->limit(2)->get(['id']);
+            if ($libros->count() !== 1) {
+                return response()->json(['data' => [
+                    'respuesta' => $libros->isEmpty()
+                        ? 'No encontré ese título en el catálogo. Probá con el nombre completo.'
+                        : 'Encontré varias ediciones. Podés elegir una desde Opciones e historial → Sinopsis de un libro.',
+                    'modelo_ia' => 'catalogo-local',
+                ]]);
+            }
+            $datos['tipo_solicitud'] = 'sinopsis';
+            $datos['product_id'] = $libros->first()->id;
+            unset($datos['cliente_id']);
+        }
+
+        if (!$historialDesdeChat && $datos['tipo_solicitud'] === 'consulta_bibliografica') {
+            unset($datos['cliente_id']);
         }
 
         $registro = RequestIA::create([
@@ -72,24 +182,75 @@ class RequestIAController extends Controller
         ]);
 
         try {
+            if ($historialDesdeChat) {
+                $cliente = Client::query()->where('is_active', true)->find($datos['cliente_id']);
+                if (!$cliente) {
+                    return $this->errorFicha($registro, 'Ese cliente ya no está activo.');
+                }
+
+                $contextoCliente = $contextBuilder->forClientRecommendations($cliente);
+                $libros = collect($contextoCliente['historial_compras'] ?? [])->take(5);
+                $respuesta = $libros->isEmpty()
+                    ? "Todavía no encontré compras registradas para {$cliente->name}."
+                    : "Estos son los últimos títulos que compró {$cliente->name}, con la fecha de su última compra de cada uno:\n\n"
+                        .$libros->map(fn ($libro) => $libro['titulo'].' — '.($libro['ultima_compra'] ?? 'sin fecha'))->implode("\n");
+
+                $registro->update(['estado' => 'completado', 'respuesta' => $respuesta, 'modelo_ia' => 'catalogo-local']);
+
+                return response()->json(['data' => $registro->fresh()], 201);
+            }
+
             $contexto = $this->buildContext($datos, $contextBuilder, $registro);
 
             if ($contexto instanceof JsonResponse) {
                 return $contexto;
             }
 
+            $respuestaDirecta = ($recomendacionDesdeChat || $sinopsisDesdeChat)
+                ? $this->respuestaLocal($datos['tipo_solicitud'], $datos['solicitud'], $contexto, $contextBuilder)
+                : null;
+
+            if ($respuestaDirecta !== null) {
+                $registro->update([
+                    'estado' => 'completado',
+                    'respuesta' => $respuestaDirecta,
+                    'modelo_ia' => 'catalogo-local',
+                ]);
+
+                return response()->json(['data' => $registro->fresh()], 201);
+            }
+
+            if ($datos['tipo_solicitud'] === 'consulta_bibliografica' && !empty($datos['contexto_chat'])) {
+                $contexto['conversacion_previa_no_verificada'] = $datos['contexto_chat'];
+            }
+
+            $contextoExterno = $contexto;
+            unset($contextoExterno['cliente']);
             $instruccion = $this->crearInstruccion(
                 $datos['tipo_solicitud'],
                 $datos['solicitud'],
-                $contexto
+                $contextoExterno
             );
 
-            $respuesta = $gemini->generarTexto($instruccion, $datos['tipo_solicitud']);
+            $consultandoProveedor = true;
+            try {
+                $respuesta = $gemini->generarTexto($instruccion, $datos['tipo_solicitud']);
+                $modelo = $gemini->lastModel() ?: config('gemini.model');
+            } catch (RuntimeException $errorGemini) {
+                if (!config('openai.api_key')) {
+                    throw $errorGemini;
+                }
+                @set_time_limit(35);
+                $resultado = app(OpenAIService::class)->generarTexto($instruccion);
+                $respuesta = $resultado['texto'];
+                $modelo = $resultado['modelo'];
+            }
+            $consultandoProveedor = false;
 
             $registro->update([
                 'estado' => 'completado',
                 'respuesta' => $respuesta,
-                'modelo_ia' => $gemini->lastModel() ?: config('gemini.model'),
+                'modelo_ia' => $modelo,
                 'mensaje_error' => null,
             ]);
 
@@ -121,15 +282,24 @@ class RequestIAController extends Controller
                 ], 201);
             }
 
+            if ($consultandoProveedor ?? false) {
+                $registro->update([
+                    'estado' => 'completado',
+                    'respuesta' => 'Por ahora no puedo generar esa respuesta. Puedo ayudarte con consultas directas sobre stock, ventas por mes o compras de un cliente. Si necesitás una redacción nueva, probá de nuevo en unos minutos.',
+                    'modelo_ia' => 'asistencia-local',
+                    'mensaje_error' => null,
+                ]);
+
+                return response()->json(['data' => $registro->fresh()], 201);
+            }
+
             $registro->update([
                 'estado' => 'error',
                 'mensaje_error' => mb_substr($e->getMessage(), 0, 5000),
             ]);
 
             return response()->json([
-                'message' => $e instanceof RuntimeException
-                    ? $e->getMessage()
-                    : 'No se pudo procesar la solicitud de IA.',
+                'message' => 'No se pudo procesar la solicitud. Probá nuevamente.',
                 'solicitud_id' => $registro->id,
             ], 502);
         }
@@ -163,13 +333,19 @@ class RequestIAController extends Controller
 
         if ($tipo === 'recomendacion_personalizada') {
             $candidates = collect($contexto['candidatos_con_stock'] ?? [])->take(5);
-            if ($candidates->isEmpty()) return null;
+            if ($candidates->isEmpty()) {
+                return 'Por ahora no encontré libros con stock que este cliente no haya comprado.';
+            }
             $lines = $candidates->values()->map(function ($book, $index) {
                 $author = data_get($book, 'autor.nombre', 'autor no informado');
                 $genre = data_get($book, 'categoria.nombre') ?: data_get($book, 'informacion_bibliografica.genero');
                 return ($index + 1).'. '.$book['nombre'].' — '.$author.($genre ? ' · '.$genre : '').'.';
             });
-            return "Gemini no estaba disponible. Estas sugerencias se calcularon localmente según las compras anteriores y el stock disponible:\n\n".$lines->implode("\n");
+            $intro = empty($contexto['historial_compras'])
+                ? 'Todavía no veo compras de este cliente. Podés ofrecerle alguna de estas opciones que tenemos en stock.'
+                : 'Podrías ofrecerle estos libros. Están en stock, no figuran entre sus compras y están ordenados por afinidad con su historial.';
+
+            return $intro."\n\n".$lines->implode("\n");
         }
 
         return null;
@@ -194,7 +370,7 @@ class RequestIAController extends Controller
             ], 404);
         }
 
-        if ($requestIA->estado !== 'completado' || blank($requestIA->respuesta)) {
+        if ($requestIA->estado !== 'completado' || blank($requestIA->respuesta) || $requestIA->modelo_ia === 'asistencia-local') {
             return response()->json([
                 'message' => 'Solo se puede aprobar una respuesta completada.',
             ], 422);
@@ -272,7 +448,7 @@ class RequestIAController extends Controller
     public function status(): JsonResponse
     {
         return response()->json([
-            'configured' => (bool) config('gemini.api_key'),
+            'configured' => (bool) (config('gemini.api_key') || config('openai.api_key')),
             'model' => config('gemini.model'),
         ]);
     }
@@ -337,7 +513,7 @@ class RequestIAController extends Controller
         RequestIA $registro
     ): array|JsonResponse {
         if ($datos['tipo_solicitud'] === 'recomendacion_personalizada') {
-            $cliente = Client::find($datos['cliente_id']);
+            $cliente = Client::query()->where('is_active', true)->find($datos['cliente_id']);
             if (!$cliente) {
                 return $this->errorFicha($registro, 'No se encontró el cliente indicado.');
             }
@@ -442,6 +618,11 @@ class RequestIAController extends Controller
             . "No afirmes que consultaste internet ni fuentes externas.\n"
             . "Si el contexto incluye 'fichas_aprobadas', tratalas como información validada del catálogo "
             . "y conservá su contenido salvo que la solicitud pida explícitamente cambiarlo.\n\n"
+            . "Respondé en español natural, con un tono cercano y profesional, como en una charla de librería. "
+            . "Contestá directo, con frases sencillas y párrafos cortos. Evitá fórmulas repetitivas y saludos de relleno. "
+            . "Escribí en texto plano, sin Markdown, asteriscos de énfasis, títulos ni tablas. "
+            . "Si hay varias recomendaciones, podés dedicar un párrafo breve a cada una. "
+            . "Adaptá el tono al contenido que te pidan: una sinopsis debe sonar como una sinopsis.\n\n"
             . "Objetivo: {$objetivos[$tipo]}\n\n"
             . "Datos disponibles del catálogo:\n"
             . ($contextoJson ?: '{}')

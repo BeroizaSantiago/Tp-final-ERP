@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { SidebarChat } from '../features/ai/SidebarChat'
 
 import { Icon, OutlinedIcon } from './icons'
 import { Logo } from './Logo'
@@ -137,6 +138,8 @@ function UserMenu({ onLogout }) {
 
 /** Estructura de las pantallas internas: menú lateral, barra superior y contenido. */
 export function AppLayout() {
+  const [chatOpen, setChatOpen] = useState(false)
+  const { user } = useAuth()
   const { logout } = useAuth()
   const location = useLocation()
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
@@ -294,20 +297,18 @@ export function AppLayout() {
         </div>
 
         <nav className="app-sidebar-nav">
+          {user?.role === 'Administrador' && (
+            <NavLink to="/usuarios" className={({ isActive }) => `app-nav-link${isActive ? ' is-active' : ''}`}>
+              <Icon name="users" size={18} />
+              <span>Usuarios</span>
+            </NavLink>
+          )}
           <NavLink
             to="/dashboard"
             className={({ isActive }) => `app-nav-link${isActive ? ' is-active' : ''}`}
           >
             <Icon name="dashboard" size={18} />
             <span>Dashboard</span>
-          </NavLink>
-
-          <NavLink
-            to="/asistente-ia"
-            className={({ isActive }) => `app-nav-link${isActive ? ' is-active' : ''}`}
-          >
-            <Icon name="sparkle" size={18} />
-            <span>Asistente IA</span>
           </NavLink>
 
           <div className="app-nav-section">
@@ -320,10 +321,11 @@ export function AppLayout() {
             >
               <Icon name="stack" size={18} />
               <span>Productos</span>
-              <Icon name={navOpen ? 'chevronUp' : 'chevronDown'} size={16} className="app-nav-caret" />
+              <Icon name="chevronDown" size={16} className="app-nav-caret" />
             </button>
 
-            <div className="app-nav-sublist" id="nav-productos" hidden={!navOpen}>
+            <div className="app-nav-sublist" id="nav-productos" inert={!navOpen ? true : undefined}>
+              <div className="app-nav-sublist-content">
               {PRODUCT_ENTRIES.map((item) => (
                 <NavLink
                   key={item.to}
@@ -348,6 +350,7 @@ export function AppLayout() {
                   <span>{item.label}</span>
                 </NavLink>
               ))}
+              </div>
             </div>
           </div>
 
@@ -361,10 +364,11 @@ export function AppLayout() {
             >
               <Icon name="cart" size={18} />
               <span>Compras</span>
-              <Icon name={comprasOpen ? 'chevronUp' : 'chevronDown'} size={16} className="app-nav-caret" />
+              <Icon name="chevronDown" size={16} className="app-nav-caret" />
             </button>
 
-            <div className="app-nav-sublist" id="nav-compras" hidden={!comprasOpen}>
+            <div className="app-nav-sublist" id="nav-compras" inert={!comprasOpen ? true : undefined}>
+              <div className="app-nav-sublist-content">
               {PURCHASE_ENTRIES.map((item) => (
                 <NavLink
                   key={item.to}
@@ -376,6 +380,7 @@ export function AppLayout() {
                   <span>{item.label}</span>
                 </NavLink>
               ))}
+              </div>
             </div>
           </div>
 
@@ -389,10 +394,11 @@ export function AppLayout() {
             >
               <Icon name="sales" size={18} />
               <span>Ventas</span>
-              <Icon name={ventasOpen ? 'chevronUp' : 'chevronDown'} size={16} className="app-nav-caret" />
+              <Icon name="chevronDown" size={16} className="app-nav-caret" />
             </button>
 
-            <div className="app-nav-sublist" id="nav-ventas" hidden={!ventasOpen}>
+            <div className="app-nav-sublist" id="nav-ventas" inert={!ventasOpen ? true : undefined}>
+              <div className="app-nav-sublist-content">
               {SALES_ENTRIES.map((item) => (
                 <NavLink
                   key={item.to}
@@ -404,6 +410,7 @@ export function AppLayout() {
                   <span>{item.label}</span>
                 </NavLink>
               ))}
+              </div>
             </div>
           </div>
 
@@ -417,10 +424,11 @@ export function AppLayout() {
             >
               <Icon name="barChart" size={18} />
               <span>Reportes</span>
-              <Icon name={reportesOpen ? 'chevronUp' : 'chevronDown'} size={16} className="app-nav-caret" />
+              <Icon name="chevronDown" size={16} className="app-nav-caret" />
             </button>
 
-            <div className="app-nav-sublist" id="nav-reportes" hidden={!reportesOpen}>
+            <div className="app-nav-sublist" id="nav-reportes" inert={!reportesOpen ? true : undefined}>
+              <div className="app-nav-sublist-content">
               {REPORT_ENTRIES.map((item) => (
                 <NavLink
                   key={item.to}
@@ -431,6 +439,7 @@ export function AppLayout() {
                   <span>{item.label}</span>
                 </NavLink>
               ))}
+              </div>
             </div>
           </div>
         </nav>
@@ -473,6 +482,14 @@ export function AppLayout() {
         </div>
       </div>
 
+      <button id="sidebar-chat-trigger" type="button" className="sidebar-chat-trigger"
+        aria-label="Abrir asistente IA" title="Asistente IA" aria-haspopup="dialog"
+        aria-expanded={chatOpen} aria-controls="sidebar-chat"
+        onClick={() => { setChatOpen(true); setMobileNavOpen(false) }}>
+        <Icon name="sparkle" size={24} />
+      </button>
+      <SidebarChat open={chatOpen} stockView={location.pathname === '/stock'}
+        onClose={() => setChatOpen(false)} />
       {mobileNavOpen ? (
         <button className="app-nav-scrim" type="button" onClick={() => setMobileNavOpen(false)} aria-label="Cerrar menú" />
       ) : null}

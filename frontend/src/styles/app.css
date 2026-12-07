@@ -100,17 +100,38 @@
   font-weight: 600;
   text-align: left;
   cursor: pointer;
-  transition: background-color 0.15s ease;
+  transition: background-color 0.18s ease, color 0.18s ease;
 }
 
 .app-nav-toggle:hover {
   background: var(--erp-body-bg);
 }
 
+.app-nav-toggle.is-open {
+  color: var(--erp-accent);
+}
+
+.app-nav-sublist {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 0.28s ease, opacity 0.2s ease;
+}
+
+.app-nav-toggle.is-open + .app-nav-sublist {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.app-nav-sublist-content {
+  min-height: 0;
+  overflow: hidden;
+}
+
 .app-nav-caret {
   margin-left: auto;
   color: var(--erp-secondary-color);
-  transition: transform 0.15s ease;
+  transition: transform 0.28s ease;
 }
 
 .app-nav-toggle.is-open .app-nav-caret {
@@ -133,7 +154,7 @@
   color: var(--erp-body-color);
   font-size: 0.9rem;
   text-decoration: none;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition: background-color 0.18s ease, color 0.18s ease, transform 0.18s ease;
 }
 
 .app-nav-link:hover {
@@ -145,6 +166,23 @@
   background: var(--erp-accent-soft);
   color: var(--erp-accent);
   font-weight: 600;
+  box-shadow: inset 3px 0 var(--erp-accent);
+}
+
+.app-nav-sublist .app-nav-link {
+  padding-inline-start: 1.35rem;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .app-nav-sublist .app-nav-link:hover {
+    transform: translateX(3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-nav-sublist, .app-nav-caret, .app-nav-link, .app-nav-toggle {
+    transition: none;
+  }
 }
 
 .app-sidebar-foot {

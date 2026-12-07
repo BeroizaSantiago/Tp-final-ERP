@@ -39,7 +39,7 @@ import { ExpensePaymentPage } from './features/purchases/ExpensePaymentPage'
 import { ProvidersPage } from './features/purchases/ProvidersPage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/PlaceholderPages'
-import { RegisterPage } from './pages/RegisterPage'
+import { UsersPage } from './features/users/UsersPage'
 import { HOME_PATH } from './lib/routes'
 import { StockMovementReportPage } from './features/reports/StockMovementReportPage'
 import { SpecializedReportPage } from './features/reports/SpecializedReportPage'
@@ -64,14 +64,6 @@ export default function App() {
         }
       />
 
-      <Route
-        path="/register"
-        element={
-          <RequireGuest>
-            <RegisterPage />
-          </RequireGuest>
-        }
-      />
 
       {/* Todo lo que requiere sesión vive dentro del layout de la aplicación. */}
       <Route
@@ -83,6 +75,7 @@ export default function App() {
       >
         <Route path="/" element={<Navigate to={HOME_PATH} replace />} />
         <Route path="/dashboard" element={<DashboardPage />} />
+        <Route path="/usuarios" element={<UsersPage />} />
         <Route path="/asistente-ia" element={<AIAssistantPage />} />
 
         <Route path="/libros" element={<BookListPage />} />

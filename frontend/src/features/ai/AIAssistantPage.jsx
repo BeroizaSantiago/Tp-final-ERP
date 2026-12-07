@@ -13,6 +13,7 @@ import { useMasterOptions } from '../masters/useMasterOptions'
 import { RemoteSearchSelect, useRemoteSearch } from '../sales/RemoteSearchSelect'
 import { searchClients } from '../sales/api'
 import { approveAIRequest, createAIRequest, getAIRequest } from './api'
+import { responseText } from './responseText'
 
 /**
  * Asistente bibliográfico con Gemini.
@@ -218,7 +219,7 @@ export function AIAssistantPage() {
 
   const copyResponse = async () => {
     try {
-      await navigator.clipboard.writeText(result?.respuesta ?? '')
+      await navigator.clipboard.writeText(responseText(result?.respuesta))
       toast.success('Respuesta copiada')
     } catch {
       toast.error('No se pudo copiar', 'Tu navegador no permitió acceder al portapapeles.')
@@ -252,6 +253,7 @@ export function AIAssistantPage() {
   const canApprove = Boolean(
     result?.id
       && result?.estado === 'completado'
+      && result?.modelo_ia !== 'asistencia-local'
       && result?.respuesta
       && !result?.ficha_aprobada
       && result?.tipo_solicitud !== 'consulta_bibliografica'
@@ -479,13 +481,17 @@ export function AIAssistantPage() {
                 <span>{dateTime(result.created_at)}</span>
               </div>
 
-              {result.estado === 'error' && result.mensaje_error ? (
-                <p className="ai-result-error">{result.mensaje_error}</p>
-              ) : null}
-
-              <div className="ai-result-text">
-                {result.respuesta || 'La consulta no devolvió texto.'}
-              </div>
+              {result.estado === 'error' ? (
+                <p className="ai-result-error" role="alert">
+                  {result.mensaje_error || 'No se pudo completar la consulta. Probá nuevamente.'}
+                </p>
+              ) : result.estado === 'pendiente' ? (
+                <p role="status">La consulta todavía se está procesando.</p>
+              ) : (
+                <div className="ai-result-text">
+                  {responseText(result.respuesta) || 'La consulta no devolvió texto.'}
+                </div>
+              )}
             </div>
           ) : (
             <div className="ai-empty">

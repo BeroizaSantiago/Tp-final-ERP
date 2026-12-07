@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 
-import { AuthFooterLink, AuthLayout } from '../components/AuthLayout'
+import { AuthLayout } from '../components/AuthLayout'
 import { Icon, OutlinedIcon } from '../components/icons'
 import { HOME_PATH } from '../lib/routes'
 import { useAuth } from '../context/AuthContext'
@@ -93,13 +93,6 @@ export function LoginPage() {
       kicker={{ icon: 'shieldCheck', text: 'Acceso seguro' }}
       title="¡Bienvenido nuevamente!"
       subtitle="Ingresá a tu cuenta para continuar gestionando tu negocio."
-      footer={
-        <AuthFooterLink
-          question="¿Todavía no tenés usuario?"
-          action="Crear usuario"
-          to="/register"
-        />
-      }
     >
       {alert ? (
         <div className="erp-alert" role="alert">

@@ -16,10 +16,16 @@ class GeminiService
     {
         $apiKey = config('gemini.api_key');
         if (!$apiKey) throw new RuntimeException('Falta configurar GEMINI_API_KEY en el archivo .env.');
+        $quotaCooldown = 'gemini:quota:'.hash('sha256', $apiKey);
+        if (Cache::has($quotaCooldown)) {
+            throw new RuntimeException('Gemini está en pausa temporal por cuota.');
+        }
 
         $models = $this->modelsFor($tipo);
         $eligible = $models->reject(fn ($model) => Cache::has($this->cooldownKey($model)))->values();
-        if ($eligible->isEmpty()) $eligible = $models;
+        if ($eligible->isEmpty()) {
+            throw new RuntimeException('Gemini está temporalmente en pausa. Probá nuevamente en unos minutos.');
+        }
 
         $client = $this->crearCliente($apiKey);
         $maxRetries = max(0, (int) config('gemini.max_retries', 1));
@@ -43,6 +49,7 @@ class GeminiService
                         break;
                     }
                     if ($this->esCuotaAgotada($error)) {
+                        Cache::put($quotaCooldown, true, now()->addMinutes(5));
                         throw new RuntimeException('La cuota de Gemini está agotada para esta clave API.', previous: $error);
                     }
                     if (!$this->esErrorTransitorio($error)) {
