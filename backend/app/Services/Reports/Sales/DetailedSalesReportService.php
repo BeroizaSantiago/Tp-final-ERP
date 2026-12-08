@@ -126,6 +126,9 @@ class DetailedSalesReportService
             ->whereDate('issue_date','>=',$filters['date_from'])->whereDate('issue_date','<=',$filters['date_to'])
             ->where(function(Builder $q){$q->whereIn('receipt_types_prefix',['FV','NC','ND'])->orWhere(function(Builder $legacy){$legacy->whereNull('receipt_types_prefix')->where(function(Builder $types){$types->where('receipt_type_name','like','%Factura%')->orWhere('receipt_type_name','like','%Nota de Crédito%')->orWhere('receipt_type_name','like','%Nota de Credito%')->orWhere('receipt_type_name','like','%Nota de Débito%')->orWhere('receipt_type_name','like','%Nota de Debito%');});});})
             ->whereRaw("LOWER(COALESCE(receipt_type_name,'')) NOT LIKE '%compra%'")->whereRaw("LOWER(COALESCE(status_name,'')) NOT LIKE '%anul%'")
+            ->when($filters['finalized_only'] ?? false, fn (Builder $query) => $query->where(function (Builder $finalized) {
+                $finalized->whereNotNull('stock_applied_at')->orWhereNotNull('credit_note_stock_applied_at');
+            }))
             ->when($filters['client_id']??null,fn(Builder $q,$id)=>$q->where('client_id',$id))->orderBy('issue_date')->orderBy('id');
     }
 

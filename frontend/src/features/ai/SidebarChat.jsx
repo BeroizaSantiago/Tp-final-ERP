@@ -8,6 +8,7 @@ import { responseText } from './responseText'
 import './sidebarChat.css'
 
 const stockQuestion = '¿Cuánto stock tiene este libro?'
+const localReplyDisplayMs = 3200
 
 export function SidebarChat({ open, onClose, stockView }) {
   const [messages, setMessages] = useState([])
@@ -65,6 +66,7 @@ export function SidebarChat({ open, onClose, stockView }) {
     setDraft('')
     setMessages((items) => [...items, { label: 'Vos', text: stockRequest ? `¿Cuánto stock tiene ${stockBook.label}?` : question }])
     setPending(true)
+    const startedAt = performance.now()
     try {
       const { data } = await createAIRequest(stockRequest ? {
         accion: 'stock_libro',
@@ -76,10 +78,14 @@ export function SidebarChat({ open, onClose, stockView }) {
         cliente_id: clientId,
       })
       if (!data?.respuesta) throw new Error('La consulta no devolvió texto.')
+      if (data.modelo_ia === 'catalogo-local') {
+        const remaining = localReplyDisplayMs - (performance.now() - startedAt)
+        if (remaining > 0) await new Promise((resolve) => setTimeout(resolve, remaining))
+      }
       if (data.cliente_id) setClientId(data.cliente_id)
       else if (!stockRequest && data.modelo_ia === 'catalogo-local' && !data.id && !data.analisis_ventas) setClientId(null)
       setMessages((items) => [...items, {
-        label: data.modelo_ia === 'catalogo-local' ? 'Catálogo local' : 'Asistente',
+        label: 'Asistente',
         text: responseText(data.respuesta),
       }])
     } catch (error) {
@@ -114,7 +120,10 @@ export function SidebarChat({ open, onClose, stockView }) {
             <p>{message.text}</p>
           </div>
         ))}
-        {pending && <p role="status">Preparando respuesta…</p>}
+        {pending && <p className="sidebar-chat-pending" role="status">
+          <span className="sidebar-chat-dots" aria-hidden="true"><i /><i /><i /></span>
+          Preparando respuesta…
+        </p>}
       </div>
       <form className="sidebar-chat-form" onSubmit={send}>
         {stockView && <RemoteSearchSelect label="Buscar libro para consultar stock"

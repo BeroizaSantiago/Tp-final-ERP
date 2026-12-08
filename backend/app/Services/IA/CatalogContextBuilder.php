@@ -83,10 +83,11 @@ class CatalogContextBuilder
     }
 
     /** Contexto comercial anonimizado para recomendar libros a un cliente. */
-    public function forClientRecommendations(Client $client): array
+    public function forClientRecommendations(Client $client, bool $recentOnly = false): array
     {
         $invoices = $client->invoices()
             ->with(['items.product.author', 'items.product.category', 'items.product.publisher', 'items.product.collection'])
+            ->whereNotNull('stock_applied_at')
             ->whereRaw("LOWER(COALESCE(status_name, '')) NOT LIKE '%anul%'")
             ->where(function ($query) {
                 $query->where('receipt_types_prefix', 'FV')->orWhere(function ($legacy) {
@@ -94,11 +95,11 @@ class CatalogContextBuilder
                         ->whereRaw("LOWER(COALESCE(receipt_type_name, '')) LIKE '%factura%'")
                         ->whereRaw("LOWER(COALESCE(receipt_type_name, '')) NOT LIKE '%compra%'");
                 });
-            })->orderByDesc('issue_date')->limit(100)->get();
+            })->orderByDesc('issue_date')->orderByDesc('id')->limit(100)->get();
 
         $items = $invoices->flatMap(fn ($invoice) => $invoice->items->map(function ($item) use ($invoice) {
             $product = $item->product;
-            return ['product_id'=>$product?->id, 'titulo'=>$item->product_name ?: $product?->name ?: $item->description,
+            return ['invoice_id'=>$invoice->id, 'product_id'=>$product?->id, 'titulo'=>$item->product_name ?: $product?->name ?: $item->description,
                 'cantidad'=>(float)$item->quantity, 'fecha'=>optional($invoice->issue_date)->format('Y-m-d'),
                 'autor_id'=>$product?->author_id, 'autor'=>$product?->author?->name,
                 'genero_id'=>$product?->category_id, 'genero'=>$product?->getRelation('category')?->name ?: $product?->getAttribute('category'),
@@ -113,10 +114,11 @@ class CatalogContextBuilder
                 'autor'=>$first['autor'], 'genero'=>$first['genero'], 'editorial'=>$first['editorial'], 'coleccion'=>$first['coleccion']]);
         })->sortByDesc('ultima_compra')->values();
 
-        $preferences = ['author_id'=>$items->pluck('autor_id')->filter()->countBy()->sortDesc(),
-            'category_id'=>$items->pluck('genero_id')->filter()->countBy()->sortDesc(),
-            'publisher_id'=>$items->pluck('editorial_id')->filter()->countBy()->sortDesc(),
-            'collection_id'=>$items->pluck('coleccion_id')->filter()->countBy()->sortDesc()];
+        $referenceItems = $recentOnly ? $items->whereIn('invoice_id', $invoices->take(5)->modelKeys()) : $items;
+        $preferences = ['author_id'=>$referenceItems->pluck('autor_id')->filter()->countBy()->sortDesc(),
+            'category_id'=>$referenceItems->pluck('genero_id')->filter()->countBy()->sortDesc(),
+            'publisher_id'=>$referenceItems->pluck('editorial_id')->filter()->countBy()->sortDesc(),
+            'collection_id'=>$referenceItems->pluck('coleccion_id')->filter()->countBy()->sortDesc()];
         $purchasedIds=$items->pluck('product_id')->filter()->unique();
         $purchasedNames=$items->pluck('titulo')->filter()->map(fn($name)=>Str::lower(trim($name)))->unique();
 
@@ -128,8 +130,33 @@ class CatalogContextBuilder
 
         $labels=static function($counts,string $model):array{if($counts->isEmpty())return[];$names=$model::query()->whereIn('id',$counts->keys())->pluck('name','id');return$counts->take(5)->map(fn($count,$id)=>['nombre'=>$names->get($id),'compras'=>$count])->values()->all();};
         return $this->clean(['cliente'=>['id'=>$client->id,'nombre'=>$client->name], 'historial_compras'=>$history->take(40)->all(),
+            'basado_en_compras_recientes'=>$recentOnly,
             'preferencias_inferidas'=>['autores'=>$labels($preferences['author_id'],Author::class),'generos'=>$labels($preferences['category_id'],ProductCategory::class),'editoriales'=>$labels($preferences['publisher_id'],Publisher::class),'colecciones'=>$labels($preferences['collection_id'],Collection::class)],
-            'candidatos_con_stock'=>$candidates->map(fn($entry)=>[...$this->productData($entry['product'],withEnrichments:true),'afinidad'=>$entry['score']])->all()]);
+            'candidatos_con_stock'=>$candidates->map(fn ($entry) => [
+                ...$this->productData($entry['product'], withEnrichments: true),
+                'afinidad' => $entry['score'],
+                'motivo_recomendacion' => $this->recommendationReason($entry['product'], $referenceItems),
+            ])->all()]);
+    }
+
+    private function recommendationReason(Product $product, \Illuminate\Support\Collection $items): ?string
+    {
+        if ($items->isEmpty()) {
+            return null;
+        }
+
+        foreach ([
+            'author_id' => ['autor_id', 'autor'],
+            'category_id' => ['genero_id', 'género'],
+            'collection_id' => ['coleccion_id', 'colección'],
+            'publisher_id' => ['editorial_id', 'editorial'],
+        ] as $field => [$historyField, $label]) {
+            if ($product->{$field} && ($match = $items->firstWhere($historyField, $product->{$field}))) {
+                return "Comparte {$label} con «{$match['titulo']}», que ya compró.";
+            }
+        }
+
+        return 'Es una opción para explorar otros títulos del catálogo.';
     }
 
     /**
@@ -248,7 +275,22 @@ class CatalogContextBuilder
             ->limit(3)
             ->get();
 
+        $collections = Collection::query()
+            ->where('is_active', true)
+            ->where(function ($builder) use ($terms) {
+                foreach ($terms as $term) {
+                    $like = $this->like($term);
+                    $builder->orWhere('name', 'like', $like)->orWhere('description', 'like', $like);
+                }
+            })
+            ->orderBy('name')
+            ->limit(3)
+            ->get();
+
         return $this->clean([
+            'colecciones' => $collections
+                ->map(fn (Collection $collection) => $this->collectionData($collection, withEnrichments: true))
+                ->all(),
             'resultados_catalogo' => $products
                 ->map(fn (Product $product) => $this->productData($product, withEnrichments: true))
                 ->values()
@@ -269,6 +311,81 @@ class CatalogContextBuilder
     }
 
     /** Resuelve localmente preguntas cuantitativas o listados del catálogo. */
+    public function isHighestInventoryValueQuestion(string $query): bool
+    {
+        $text = Str::lower(Str::ascii($query));
+
+        return preg_match('/\b(?:inventario|stock|catalogo)\b/', $text)
+            && preg_match('/\b(?:mayor valor|valor mas alto|mas valioso|mas valiosa)\b/', $text);
+    }
+
+    public function highestInventoryValueAnswer(\App\Services\Reports\Stock\StockTreeReportService $report): string
+    {
+        $best = null;
+        $page = 1;
+        do {
+            $result = $report->generate([
+                'active' => 'active', 'physical_warehouses' => false, 'variants_with_stock' => false,
+                'origin_currency' => false, 'by_dispatch' => false, 'show_thresholds' => true,
+                'page' => $page, 'per_page' => 100,
+            ]);
+            foreach ($result['rows'] as $row) {
+                $total = $row['cells']['grand_total'];
+                if ($total['units'] > 0 && $total['valued'] > ($best['value'] ?? 0)) {
+                    $best = ['name' => $row['name'], 'code' => $row['code'], 'value' => $total['valued'],
+                        'units' => $total['units'], 'currency' => $total['currency']];
+                }
+            }
+        } while ($page++ < $result['pagination']['last_page']);
+
+        if ($best === null) {
+            return 'No encontré libros activos con existencias y un valor de inventario positivo.';
+        }
+
+        $amount = number_format($best['value'], 2, ',', '.');
+        $units = $this->plainNumber($best['units'], 4);
+        return "El libro con mayor valor total en el inventario es {$best['name']} ({$best['code']}). Tiene {$units} unidades y su stock está valorizado en {$best['currency']} {$amount}, según el reporte de Stock actual.";
+    }
+
+    public function isLowStockQuestion(string $query): bool
+    {
+        $text = Str::lower(Str::ascii($query));
+        return (bool) preg_match('/\b(?:stock bajo|bajo stock|poco stock|stock minimo|por debajo del minimo|menos de 10 unidades|bajas existencias)\b/', $text);
+    }
+
+    public function lowStockAnswer(): string
+    {
+        $available = 'COALESCE(available_stock, current_stock, 0)';
+        $books = Product::query()->where('is_active', true)
+            ->select(['id', 'name', 'code', 'min_stock'])
+            ->selectRaw("{$available} AS units_available")
+            ->whereRaw("((min_stock > 0 AND {$available} < min_stock) OR {$available} < 10)")
+            ->orderBy('units_available')->orderBy('name')->orderBy('id')->get();
+
+        if ($books->isEmpty()) {
+            return 'No encontré libros activos por debajo de su mínimo configurado ni con menos de 10 unidades disponibles.';
+        }
+
+        [$priority, $other] = $books->partition(fn (Product $book) =>
+            (float) $book->min_stock > 0 && (float) $book->units_available < (float) $book->min_stock);
+        $title = fn (Product $book) => $book->name.($book->code ? " ({$book->code})" : '');
+        $units = fn (Product $book) => $this->plainNumber((float) $book->units_available, 4);
+        $sections = [];
+
+        if ($priority->isNotEmpty()) {
+            $sections[] = "Libros con stock por debajo del mínimo configurado:\n"
+                .$priority->map(fn (Product $book) => '- '.$title($book).' — '.$units($book)
+                    .' disponibles (mínimo: '.$this->plainNumber((float) $book->min_stock, 4).').')->implode("\n");
+        }
+        if ($other->isNotEmpty()) {
+            $sections[] = "Libros con menos de 10 unidades disponibles:\n"
+                .$other->map(fn (Product $book) => '- '.$title($book)
+                    .' — '.$units($book).' disponibles.')->implode("\n");
+        }
+
+        return implode("\n\n", $sections);
+    }
+
     public function localCatalogAnswer(string $query): ?string
     {
         $normalized = Str::lower(Str::ascii($query));
@@ -299,9 +416,9 @@ class CatalogContextBuilder
         return 'Hay '.$products->count().' títulos que coinciden con la consulta, con '.$this->plainNumber($units).' unidades en total: '.$detail.'.';
     }
 
-    private function plainNumber(float $value): string
+    private function plainNumber(float $value, int $precision = 2): string
     {
-        return rtrim(rtrim(number_format($value, 2, ',', '.'), '0'), ',');
+        return rtrim(rtrim(number_format($value, $precision, ',', '.'), '0'), ',');
     }
 
     /**

@@ -12,6 +12,7 @@ use App\Services\IA\CatalogContextBuilder;
 use App\Services\IA\GeminiService;
 use App\Services\IA\OpenAIService;
 use App\Services\IA\SalesForecast;
+use App\Services\Reports\Sales\SalesListReportService;
 use App\Models\Products\ProductCategory;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -86,6 +87,13 @@ class RequestIAController extends Controller
 
         $recomendacionDesdeChat = false;
         $esConsultaBibliografica = $datos['tipo_solicitud'] === 'consulta_bibliografica';
+        $semester = app(\App\Services\IA\SemesterSalesAnalysis::class);
+        if ($esConsultaBibliografica && $semester->understands($datos['solicitud'])) {
+            abort_unless($request->user()->is_active, 403, 'Necesitás una cuenta activa para consultar ventas.');
+
+            return response()->json(['data' => $semester->answer($datos['solicitud'])]);
+        }
+
         $forecast = app(SalesForecast::class);
         if ($esConsultaBibliografica && $forecast->understands($datos['solicitud'])) {
             abort_unless($request->user()->is_active, 403, 'Necesitás una cuenta activa para consultar ventas.');
@@ -96,19 +104,49 @@ class RequestIAController extends Controller
                 'analisis_ventas' => true,
             ]]);
         }
+        if ($esConsultaBibliografica && $contextBuilder->isHighestInventoryValueQuestion($datos['solicitud'])) {
+            abort_unless($request->user()->is_active, 403, 'Necesitás una cuenta activa para consultar Stock.');
+
+            return response()->json(['data' => [
+                'respuesta' => $contextBuilder->highestInventoryValueAnswer(app(\App\Services\Reports\Stock\StockTreeReportService::class)),
+                'modelo_ia' => 'catalogo-local',
+            ]]);
+        }
+
+        if ($esConsultaBibliografica && $contextBuilder->isLowStockQuestion($datos['solicitud'])) {
+            abort_unless($request->user()->is_active, 403, 'Necesitás una cuenta activa para consultar Stock.');
+
+            return response()->json(['data' => [
+                'respuesta' => $contextBuilder->lowStockAnswer(),
+                'modelo_ia' => 'catalogo-local',
+            ]]);
+        }
+
         $preguntaPorCompras = $esConsultaBibliografica && preg_match('/\b(?:compras?|compr[oó]|comprado)\b/iu', $datos['solicitud']);
-        $historialPorNombre = $preguntaPorCompras
-            && preg_match('/\b(?:del|de la)\s+cliente\b\s*:?\s*(.*?)\s*[?!.\s]*$/isu', $datos['solicitud'], $match);
-        if ($historialPorNombre || ($esConsultaBibliografica
-            && preg_match('/\b(?:recom(?:end|iend)\p{L}*|sug(?:er|ier)\p{L}*)\b.*?\b(?:al|para el|a la|para la)\s+cliente\b\s*:?\s*(.*?)\s*[?!.\s]*$/isu', $datos['solicitud'], $match))) {
-            $nombre = preg_replace('/^[\s"«“]+|[\s"»”]+$/u', '', $match[1]);
+        $preguntaPorCantidad = $preguntaPorCompras && preg_match('/\bcu[aá]ntos\s+(?:libros|ejemplares)\b/iu', $datos['solicitud']);
+        $recomendacionPorNombre = $esConsultaBibliografica
+            && preg_match('/\b(?:recom(?:end|iend)\p{L}*|sug(?:er|ier)\p{L}*)\b.*?\b(?:al|para el|a la|para la|del|de la)\s+cliente\b\s*:?\s*(.*?)\s*[?!.\s]*$/isu', $datos['solicitud'], $match);
+        $historialPorNombre = !$recomendacionPorNombre && $preguntaPorCompras
+            && (preg_match('/\b(?:del|de la)\s+cliente\b\s*:?\s*(.*?)\s*[?!.\s]*$/isu', $datos['solicitud'], $match)
+                || preg_match('/^[¿\s]*(?:qu[eé](?:\s+(?:libros|t[ií]tulos))?|cu[aá]ntos\s+(?:libros|ejemplares))\s+(?:compr[oó]|ha\s+comprado)\s+(?!(?:este|ese|esta|esa)\s+cliente\b)(?:el\s+cliente\s+)?(.*?)\s*[?!.\s]*$/isu', $datos['solicitud'], $match));
+        if ($historialPorNombre || $recomendacionPorNombre) {
+            $nombre = $this->limpiarNombreCliente($match[1]);
             if ($nombre === '') {
                 return response()->json(['data' => [
                     'respuesta' => 'Decime el nombre completo del cliente para buscar su historial.',
                     'modelo_ia' => 'catalogo-local',
                 ]]);
             }
-            $clientes = Client::query()->where('is_active', true)->where('name', $nombre)->limit(2)->get(['id']);
+            $buscarCliente = fn (string $nombre) => Client::query()->where('is_active', true)
+                ->where('name', $nombre)->limit(2)->get(['id']);
+            $clientes = $buscarCliente($nombre);
+            if ($clientes->isEmpty()) {
+                $nombreSinInstruccion = preg_split('/\s*(?:[,;]|(?<=["»”])\s+|\s+(?:bas[aá]ndote|bas[aá]ndose|con\s+base|en\s+base|seg[uú]n|a\s+partir\s+de|teniendo\s+en\s+cuenta|tomando\s+en\s+cuenta|y\s+(?:explic[aá]\p{L}*|decime|da|dame)\b))\s*/iu', $match[1], 2)[0];
+                $nombreSinInstruccion = $this->limpiarNombreCliente($nombreSinInstruccion);
+                if ($nombreSinInstruccion !== '' && $nombreSinInstruccion !== $nombre) {
+                    $clientes = $buscarCliente($nombreSinInstruccion);
+                }
+            }
 
             if ($clientes->count() !== 1) {
                 $mensaje = $clientes->isEmpty()
@@ -188,12 +226,23 @@ class RequestIAController extends Controller
                     return $this->errorFicha($registro, 'Ese cliente ya no está activo.');
                 }
 
-                $contextoCliente = $contextBuilder->forClientRecommendations($cliente);
-                $libros = collect($contextoCliente['historial_compras'] ?? [])->take(5);
-                $respuesta = $libros->isEmpty()
-                    ? "Todavía no encontré compras registradas para {$cliente->name}."
-                    : "Estos son los últimos títulos que compró {$cliente->name}, con la fecha de su última compra de cada uno:\n\n"
-                        .$libros->map(fn ($libro) => $libro['titulo'].' — '.($libro['ultima_compra'] ?? 'sin fecha'))->implode("\n");
+                if ($preguntaPorCantidad) {
+                    $reporte = app(SalesListReportService::class)->generate([
+                        'date_to' => now()->toDateString(),
+                        'client_id' => $cliente->id,
+                        'operation_types' => ['invoice', 'invoice_without_delivery'],
+                        'finalized_only' => true,
+                        'include_items' => true,
+                    ]);
+                    $respuesta = $this->resumenComprasCliente($cliente, $reporte);
+                } else {
+                    $contextoCliente = $contextBuilder->forClientRecommendations($cliente);
+                    $libros = collect($contextoCliente['historial_compras'] ?? [])->take(5);
+                    $respuesta = $libros->isEmpty()
+                        ? "Todavía no encontré compras registradas para {$cliente->name}."
+                        : "Estos son los últimos títulos que compró {$cliente->name}, con la fecha de su última compra de cada uno:\n\n"
+                            .$libros->map(fn ($libro) => $libro['titulo'].' — '.($libro['ultima_compra'] ?? 'sin fecha'))->implode("\n");
+                }
 
                 $registro->update(['estado' => 'completado', 'respuesta' => $respuesta, 'modelo_ia' => 'catalogo-local']);
 
@@ -305,6 +354,47 @@ class RequestIAController extends Controller
         }
     }
 
+    private function resumenComprasCliente(Client $cliente, array $reporte): string
+    {
+        $resumen = $reporte['summary'];
+        if ($resumen['operations'] === 0) {
+            return "{$cliente->name} tiene 0 ejemplares comprados en el historial de ventas finalizadas.";
+        }
+
+        $cantidad = static fn ($unidades) => rtrim(rtrim(number_format($unidades, 4, ',', '.'), '0'), ',');
+        $moneda = static fn ($importe) => '$ '.number_format($importe, 2, ',', '.');
+        $filas = collect($reporte['rows']);
+        $ejemplares = $resumen['units'] === 1.0 ? 'ejemplar' : 'ejemplares';
+        $compras = $resumen['operations'] === 1 ? 'compra finalizada' : 'compras finalizadas';
+        $pagado = round($filas->sum('paid'), 2);
+        $respuesta = "{$cliente->name} compró ".$cantidad($resumen['units'])." {$ejemplares} en {$resumen['operations']} {$compras}.";
+        $respuesta .= $pagado === $resumen['total']
+            ? ' En total gastó '.$moneda($pagado).'.'
+            : ' El total facturado fue '.$moneda($resumen['total']).' y los pagos registrados suman '.$moneda($pagado).'.';
+
+        $libros = $filas->pluck('items')->collapse()->where('quantity', '>', 0)
+            ->groupBy(fn ($item) => $item['product_id'] ? 'id:'.$item['product_id'] : 'titulo:'.$item['title'])
+            ->sortBy(fn ($items) => $items->first()['title'], SORT_NATURAL | SORT_FLAG_CASE);
+        $titulos = $libros->countBy(fn ($items) => $items->first()['title']);
+        $detalle = $libros->map(function ($items) use ($cantidad, $moneda, $titulos) {
+            $precios = $items->groupBy(fn ($item) => $moneda($item['total'] / $item['quantity']))
+                ->map(fn ($grupo, $precio) => $cantidad($grupo->sum('quantity')).' × '.$precio)
+                ->implode(' + ');
+            $libro = $items->first();
+            $titulo = $titulos[$libro['title']] > 1 && $libro['code']
+                ? $libro['title'].' ('.$libro['code'].')' : $libro['title'];
+
+            return '• '.$titulo.' — '.$precios.' = '.$moneda($items->sum('total'));
+        });
+
+        return $detalle->isEmpty() ? $respuesta : $respuesta."\n\nLibros comprados y precios registrados:\n".$detalle->implode("\n");
+    }
+
+    private function limpiarNombreCliente(string $nombre): string
+    {
+        return preg_replace('/^[\s"«“]+|[\s"»”]+$/u', '', $nombre);
+    }
+
     private function respuestaLocal(string $tipo, string $solicitud, array $contexto, CatalogContextBuilder $builder): ?string
     {
         if ($tipo === 'consulta_bibliografica') {
@@ -332,18 +422,24 @@ class RequestIAController extends Controller
         }
 
         if ($tipo === 'recomendacion_personalizada') {
-            $candidates = collect($contexto['candidatos_con_stock'] ?? [])->take(5);
+            $candidates = collect($contexto['candidatos_con_stock'] ?? []);
             if ($candidates->isEmpty()) {
                 return 'Por ahora no encontré libros con stock que este cliente no haya comprado.';
             }
-            $lines = $candidates->values()->map(function ($book, $index) {
+            $matches = $candidates->where('afinidad', '>', 0);
+            $lines = ($matches->isNotEmpty() ? $matches : $candidates)->take(5)->values()->map(function ($book, $index) {
                 $author = data_get($book, 'autor.nombre', 'autor no informado');
                 $genre = data_get($book, 'categoria.nombre') ?: data_get($book, 'informacion_bibliografica.genero');
-                return ($index + 1).'. '.$book['nombre'].' — '.$author.($genre ? ' · '.$genre : '').'.';
+                $line = ($index + 1).'. '.$book['nombre'].' — '.$author.($genre ? ' · '.$genre : '').'.';
+                return !empty($book['motivo_recomendacion']) ? $line.' '.$book['motivo_recomendacion'] : $line;
             });
             $intro = empty($contexto['historial_compras'])
                 ? 'Todavía no veo compras de este cliente. Podés ofrecerle alguna de estas opciones que tenemos en stock.'
-                : 'Podrías ofrecerle estos libros. Están en stock, no figuran entre sus compras y están ordenados por afinidad con su historial.';
+                : 'Para '.data_get($contexto, 'cliente.nombre', 'este cliente').' te sugiero estos libros disponibles'
+                    .(!empty($contexto['basado_en_compras_recientes']) ? ', a partir de sus últimas compras.' : ', a partir de su historial de compras.');
+            if ($matches->isEmpty() && !empty($contexto['historial_compras'])) {
+                $intro = 'No encontré coincidencias directas con las compras analizadas. Estas son otras opciones disponibles.';
+            }
 
             return $intro."\n\n".$lines->implode("\n");
         }
@@ -517,7 +613,8 @@ class RequestIAController extends Controller
             if (!$cliente) {
                 return $this->errorFicha($registro, 'No se encontró el cliente indicado.');
             }
-            return $contextBuilder->forClientRecommendations($cliente);
+            $comprasRecientes = (bool) preg_match('/\b(?:[uú]ltimas?|recientes?)\b/iu', $datos['solicitud']);
+            return $contextBuilder->forClientRecommendations($cliente, $comprasRecientes);
         }
 
         if ($datos['tipo_solicitud'] === 'resumen_autor') {

@@ -25,7 +25,7 @@ class SalesListReportService
         $identities = $this->userIdentities($users);
         $costHistory = $this->costHistory($documents->flatMap->items);
 
-        $rows = $documents->map(function (Invoice $invoice) use ($users, $identities, $costHistory) {
+        $rows = $documents->map(function (Invoice $invoice) use ($users, $identities, $costHistory, $filters) {
             $kind = $this->operationKey($invoice);
             $factor = $kind === 'credit_note' ? -1 : 1;
             $seller = $this->seller($invoice, $users, $identities);
@@ -42,8 +42,8 @@ class SalesListReportService
             $cost = $this->invoiceCost($invoice, $costHistory);
             $total = (float) $invoice->total_amount;
 
-            return [
-                'invoice_id' => $invoice->id, 'operation_key' => $kind,
+            $row = [
+                'invoice_id' => $invoice->id, 'operation_key' => $kind, 'client_id' => $invoice->client_id,
                 'date' => optional($invoice->issue_date)->format('d/m/Y'),
                 'receipt_type' => $this->operationLabel($invoice), 'number' => $invoice->full_number ?: 'Comprobante #'.$invoice->id,
                 'channel' => $this->channelLabel($invoice), 'branch' => $invoice->report_branch_name ?: 'Sin sucursal',
@@ -60,6 +60,21 @@ class SalesListReportService
                 'total' => round($factor * $total, 2), 'payment_method' => $this->paymentMethods($invoice),
                 'financing' => $this->financing($invoice),
             ];
+
+            if ($filters['include_items'] ?? false) {
+                $row['items'] = $invoice->items->map(fn (InvoiceItem $item) => [
+                    'title' => $item->product_name ?: $item->description ?: 'Sin título',
+                    'product_id' => $item->product_id,
+                    'code' => $item->product_code,
+                    'quantity' => (float) $item->quantity,
+                    'total' => (float) $item->total_amount,
+                ])->all();
+                $row['paid'] = $invoice->payments
+                    ->filter(fn ($payment) => $payment->status === 'approved' || (!$payment->provider && !$payment->status))
+                    ->sum('total_paid');
+            }
+
+            return $row;
         })->when($filters['operation_types'] ?? null, fn (Collection $rows, array $types) => $rows->whereIn('operation_key', $types))
           ->when($filters['branch'] ?? null, fn (Collection $rows, string $value) => $rows->where('branch', $value))
           ->when($filters['channel'] ?? null, fn (Collection $rows, string $value) => $rows->where('channel', $value))
@@ -120,8 +135,9 @@ class SalesListReportService
             ->select('list_pos_sheets.pos_name')->whereColumn('list_pos_movements.invoice_id', 'invoices.id')->whereNotNull('list_pos_sheets.pos_name')->orderBy('list_pos_movements.id')->limit(1);
 
         return Invoice::query()->select('invoices.*')->selectSub($branch, 'report_branch_name')->selectSub($seller, 'report_seller_user_id')->selectSub($pos, 'report_point_of_sale')
-            ->with(['client:id,name,document_number,state,price_type', 'items.variant.product', 'payments:id,invoice_id,payment_method,amount,total_paid,card_plan,card_name,surcharge_amount'])
-            ->whereDate('issue_date', '>=', $filters['date_from'])->whereDate('issue_date', '<=', $filters['date_to'])
+            ->with(['client:id,name,document_number,state,price_type', 'items.variant.product', 'payments:id,invoice_id,payment_method,amount,total_paid,card_plan,card_name,surcharge_amount,status,provider'])
+            ->when($filters['date_from'] ?? null, fn (Builder $query, $from) => $query->whereDate('issue_date', '>=', $from))
+            ->whereDate('issue_date', '<=', $filters['date_to'])
             ->whereRaw("LOWER(COALESCE(receipt_type_name, '')) NOT LIKE '%compra%'")
             ->whereRaw("LOWER(COALESCE(status_name, '')) NOT LIKE '%anul%'")
             ->when($filters['finalized_only'] ?? false, fn (Builder $query) => $query->whereNotNull('stock_applied_at'))

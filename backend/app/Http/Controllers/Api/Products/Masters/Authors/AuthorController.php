@@ -29,7 +29,6 @@ class AuthorController extends Controller
             'birth_year' => ['nullable', 'integer', 'min:1000', 'max:2100'],
             'death_year' => ['nullable', 'integer', 'min:1000', 'max:2100'],
             'website' => ['nullable', 'string', 'max:255'],
-            'notes' => ['nullable', 'string'],
             'external_code' => ['nullable', 'string'],
             'is_active' => ['nullable', 'boolean'],
         ], [
@@ -46,7 +45,7 @@ class AuthorController extends Controller
 
     public function update(Request $request, Author $author)
     {
-        $author->update($request->all());
+        $author->update($request->except('notes'));
         return $author->fresh();
     }
 

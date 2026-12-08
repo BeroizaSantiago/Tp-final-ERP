@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import { Badge } from '../../components/Badge'
-import { DataTable } from '../../components/DataTable'
+import { DataTable, Pagination } from '../../components/DataTable'
 import { Icon } from '../../components/icons'
 import { dateTime, money, normalizePaginator } from '../../lib/format'
 import { useApiResource } from '../../lib/useApiResource'
@@ -10,22 +10,29 @@ import { statusTone } from './api'
 
 export function SaleListPage() {
   const [search, setSearch] = useState('')
-  const [query, setQuery] = useState('')
+  const [{ query, page }, setFilters] = useState({ query: '', page: 1 })
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setQuery(search.trim()), 300)
+    const timer = window.setTimeout(() => {
+      const query = search.trim()
+
+      setFilters((current) => current.query === query ? current : { query, page: 1 })
+    }, 300)
 
     return () => window.clearTimeout(timer)
   }, [search])
 
   const path = useMemo(() => {
-    const params = query ? `?search=${encodeURIComponent(query)}` : ''
+    const params = new URLSearchParams({ page: String(page) })
+    if (query) params.set('search', query)
 
-    return `/invoices${params}`
-  }, [query])
+    return `/invoices?${params}`
+  }, [page, query])
 
   const { data, loading, error, reload } = useApiResource(path)
-  const { items } = useMemo(() => normalizePaginator(data), [data])
+  const { items, meta } = useMemo(() => normalizePaginator(data), [data])
+
+  const goToPage = (page) => setFilters((current) => ({ ...current, page }))
 
   const columns = [
     { key: 'issue_date', header: 'Fecha', render: (p) => dateTime(p.issue_date) },
@@ -100,6 +107,7 @@ export function SaleListPage() {
           error={error}
           onRetry={reload}
           emptyText="No hay ventas registradas"
+          footer={<Pagination meta={meta} onChange={goToPage} />}
         />
       </div>
     </>

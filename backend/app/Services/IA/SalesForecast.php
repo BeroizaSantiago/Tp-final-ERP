@@ -10,10 +10,14 @@ use App\Models\Products\Publisher;
 use App\Services\Reports\Sales\DetailedSalesReportService;
 use App\Services\Reports\Sales\SalesListReportService;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Str;
 
 class SalesForecast
 {
+    private const SALES_YEAR_PATTERN = '/\b(?:ventas?|vendimos)\s+(?:de\s+libros\s+)?(?:(?:de|del|en|durante)\s+)?(?:el\s+)?'
+        .'(?<year>este\s+ano|ano\s+(?:actual|pasado|anterior)|(?:ano\s+)?20\d{2})\b/';
+
     public function __construct(
         private readonly DetailedSalesReportService $sales,
         private readonly SalesListReportService $salesList,
@@ -22,6 +26,10 @@ class SalesForecast
     public function understands(string $question): bool
     {
         $text = Str::lower(Str::ascii($question));
+        if ($this->isCustomerRanking($text) || $this->asksForBestSellingGenre($text) || $this->asksForAnnualDemand($text)) {
+            return true;
+        }
+
         return preg_match('/\b(?:ventas?|vend[a-z]*)\b/', $text)
             && ($this->questionMonth($text) !== null
                 || preg_match('/\b(?:cuant[a-z]*|analiz[a-z]*|analisis|proyeccion|proyect[a-z]*|estim[a-z]*|reposicion|repon[a-z]*|historial)\b/', $text));
@@ -30,6 +38,18 @@ class SalesForecast
     public function answerQuestion(string $question): string
     {
         $text = Str::lower(Str::ascii($question));
+        if ($this->asksForAnnualDemand($text)) {
+            return $this->annualDemand($text);
+        }
+
+        if ($this->asksForBestSellingGenre($text)) {
+            return $this->bestSellingGenre($text);
+        }
+
+        if ($this->isCustomerRanking($text)) {
+            return $this->customerRanking($text);
+        }
+
         $filters = [];
         $labels = [];
         foreach ([
@@ -80,14 +100,182 @@ class SalesForecast
             'finalized_only' => true,
         ]);
 
-        $money = static fn ($value) => '$ '.number_format((float) $value, 2, ',', '.');
         $period = $start->format('m/Y');
         $count = $report['summary']['operations'];
-        $total = $money($report['summary']['total']);
+        $total = $this->money($report['summary']['total']);
         $answer = "En {$period} se registraron {$count} ventas finalizadas. Total general: {$total}.";
-        $lines = collect($report['rows'])->map(fn ($row) => "{$row['date']} · {$row['number']} · ".$money($row['total']));
+        $lines = collect($report['rows'])->map(fn ($row) => "{$row['date']} · {$row['number']} · ".$this->money($row['total']));
 
         return $lines->isEmpty() ? $answer : $answer."\n\n".$lines->implode("\n");
+    }
+
+    private function isCustomerRanking(string $text): bool
+    {
+        return preg_match('/\b(?:clientes|quien(?:es)?)\b/', $text)
+            && preg_match('/\b(?:ventas?|compr[ao]\w*|gast\w*|factur\w*|importe\w*|monto\w*)\b/', $text)
+            && preg_match('/\b(?:mas|mayor\w*|ranking|top)\b/', $text);
+    }
+
+    private function customerRanking(string $text): string
+    {
+        [$from, $to] = $this->reportPeriod($text);
+        $period = $from->format('d/m/Y').' al '.$to->format('d/m/Y');
+        $empty = 'No encontré ventas finalizadas asociadas a clientes en ese período.';
+        if ($from->gt($to)) {
+            return $empty;
+        }
+
+        $report = $this->salesList->generate([
+            'date_from' => $from->toDateString(),
+            'date_to' => $to->toDateString(),
+            'operation_types' => ['invoice', 'invoice_without_delivery'],
+            'finalized_only' => true,
+        ]);
+        $byAmount = (bool) preg_match('/\b(?:gast\w*|importe\w*|monto\w*|dinero|factur\w*)\b/', $text);
+        $ranking = collect($report['rows'])->whereNotNull('client_id')->groupBy('client_id')
+            ->map(fn ($rows) => [
+                'client' => $rows->first()['client'],
+                'count' => $rows->count(),
+                'total' => $rows->sum('total'),
+            ])
+            ->sortBy($byAmount ? [['total', 'desc'], ['count', 'desc']] : [['count', 'desc'], ['total', 'desc']])
+            ->take(10)->values();
+
+        if ($ranking->isEmpty()) {
+            return $empty;
+        }
+
+        $order = $byAmount ? 'importe total' : 'cantidad de compras';
+        $lines = $ranking->map(fn ($row, $index) =>
+            ($index + 1).". {$row['client']} · {$row['count']} ".($row['count'] === 1 ? 'compra' : 'compras').' · '.$this->money($row['total']));
+
+        return "Clientes ordenados por {$order}, del {$period}:\n\n".$lines->implode("\n");
+    }
+
+    private function asksForBestSellingGenre(string $text): bool
+    {
+        return (bool) preg_match('/\bgenero\s+(?:literario\s+)?(?:mas\s+vendido|con\s+mas\s+ventas|con\s+mayor\s+(?:venta|volumen de ventas))\b/', $text);
+    }
+
+    private function asksForAnnualDemand(string $text): bool
+    {
+        return preg_match('/\b(?:libros|titulos)\b/', $text)
+            && preg_match('/\b(?:ventas?|vend\w*)\b/', $text)
+            && preg_match('/\b(?:buscad\w*|solicitad\w*|interesad\w*|demand\w*|proyeccion\w*|proyect\w*|pronostic\w*|estim\w*|venderan|van a vender)\b/', $text)
+            && !preg_match('/\b(?:mes|meses|semestre)\b/', $text)
+            && (preg_match('/\b(?:(?:proximo|siguiente)\s+ano|ano\s+(?:proximo|siguiente|que\s+viene))\b/', $text)
+                || preg_match('/\b(?:para|en|durante)\s+(?:el\s+)?(?:ano\s+)?20\d{2}\b/', preg_replace(self::SALES_YEAR_PATTERN, '', $text)));
+    }
+
+    private function annualDemand(string $text): string
+    {
+        $today = now()->toImmutable();
+        preg_match(self::SALES_YEAR_PATTERN, $text, $history);
+        $baseYear = match ($history['year'] ?? '') {
+            '', 'este ano', 'ano actual' => $today->year,
+            'ano pasado', 'ano anterior' => $today->year - 1,
+            default => (int) Str::after($history['year'], 'ano '),
+        };
+        $targetText = preg_replace(self::SALES_YEAR_PATTERN, '', $text);
+        preg_match('/\b(?:para|en|durante)\s+(?:el\s+)?(?:ano\s+)?(20\d{2})\b/', $targetText, $target);
+        $targetYear = (int) ($target[1] ?? ($today->year + 1));
+        $from = $today->setDate($baseYear, 1, 1)->startOfDay();
+        $to = $from->endOfYear()->min($today);
+        $noSales = "No encontré ventas finalizadas de libros en {$baseYear} que sirvan para estimar la demanda de {$targetYear}.";
+        if ($from->gt($to)) {
+            return $noSales;
+        }
+
+        $byBook = $this->soldBookRows($from, $to)->whereNotNull('product_id')->groupBy('product_id')
+            ->map(fn ($rows) => round($rows->sum('quantity'), 4))->filter(fn ($units) => $units > 0);
+        $books = Product::query()->whereIn('id', $byBook->keys())->where('is_active', true)
+            ->orderBy('name')->orderBy('id')->get(['id', 'name', 'code', 'current_stock'])
+            ->sortByDesc(fn (Product $book) => $byBook[$book->id])->take(5);
+        if ($books->isEmpty()) {
+            return $noSales;
+        }
+
+        $period = $from->format('d/m/Y').' al '.$to->format('d/m/Y');
+        $lines = $books->map(fn (Product $book) =>
+            "• {$book->name} ({$book->code}) — {$byBook[$book->id]} vendidos netos y ".(float) $book->current_stock.' en stock.');
+
+        return "Para {$targetYear}, estos son los libros que podrían tener más demanda si se mantiene el patrón de ventas del {$period}.\n\n"
+            .$lines->implode("\n")."\n\nLa estimación se basa en compras registradas. El ERP no mide las búsquedas de los lectores.";
+    }
+
+    private function bestSellingGenre(string $text): string
+    {
+        [$from, $to] = $this->reportPeriod($text);
+        $noSales = 'No encontré ventas finalizadas con género identificado en ese período.';
+        if ($from->gt($to)) {
+            return $noSales;
+        }
+
+        $byGenre = $this->soldBookRows($from, $to)->whereNotNull('category_id')->groupBy('category_id');
+        $unitsByGenre = $byGenre->map(fn ($rows) => round($rows->sum('quantity'), 4))
+            ->filter(fn ($units) => $units > 0)->sortKeys()->sortDesc();
+        if ($unitsByGenre->isEmpty()) {
+            return $noSales;
+        }
+
+        $genreId = $unitsByGenre->keys()->first();
+        $rows = $byGenre[$genreId];
+        $name = ProductCategory::query()->whereKey($genreId)->value('name') ?? $rows->first()['category'];
+        $units = $unitsByGenre[$genreId];
+        $period = $from->format('d/m/Y').' al '.$to->format('d/m/Y');
+        $tied = $unitsByGenre->filter(fn ($total) => $total === $units)->count() > 1;
+        $answer = $tied
+            ? "{$name} empató como género más vendido. Registró {$units} ejemplares vendidos netos del {$period}."
+            : "El género más vendido fue {$name}. Registró {$units} ejemplares vendidos netos del {$period}.";
+
+        if (!preg_match('/\b(?:recom\w*|sug\w*|sugerencias)\b/', $text)) {
+            return $answer;
+        }
+
+        $unitsByBook = $rows->whereNotNull('product_id')->groupBy('product_id')->map(fn ($bookRows) => $bookRows->sum('quantity'));
+        $books = Product::query()->where('category_id', $genreId)->where('is_active', true)->where('current_stock', '>', 0)
+            ->orderByDesc('current_stock')->orderBy('name')->orderBy('id')->get(['id', 'name', 'current_stock'])
+            ->sortByDesc(fn (Product $book) => $unitsByBook[$book->id] ?? 0)
+            ->unique(fn (Product $book) => Str::lower(trim($book->name)))->take(5);
+        if ($books->isEmpty()) {
+            return $answer.' No hay títulos activos con stock en ese género.';
+        }
+
+        $intro = $books->count() < 3
+            ? 'Por ahora, estos son los títulos de ese género que tienen stock:'
+            : 'Te recomiendo estos títulos del mismo género que tienen stock:';
+        $lines = $books->map(fn (Product $book) => '• '.$book->name.' — '.(float) $book->current_stock.' en stock.');
+
+        return $answer."\n\n".$intro."\n".$lines->implode("\n");
+    }
+
+    private function soldBookRows(CarbonImmutable $from, CarbonImmutable $to): SupportCollection
+    {
+        $report = $this->sales->generate([
+            'date_from' => $from->toDateString(),
+            'date_to' => $to->toDateString(),
+            'with_variant' => false,
+            'finalized_only' => true,
+        ]);
+
+        return collect($report['rows'])->whereIn('receipt_type', ['Factura de Venta', 'Nota de Crédito']);
+    }
+
+    private function reportPeriod(string $text): array
+    {
+        $today = now()->toImmutable();
+        $month = $this->questionMonth($text);
+        preg_match('/\b(20\d{2})\b/', $text, $yearMatch);
+        $year = (int) ($yearMatch[1] ?? ($today->year - (int) preg_match('/\bano (?:pasado|anterior)\b/', $text)));
+        $from = $month ? CarbonImmutable::createFromFormat('!Y-m', $month) : $today->setDate($year, 1, 1)->startOfDay();
+        $end = $month ? $from->endOfMonth() : $from->endOfYear();
+
+        return [$from, $end->gt($today) ? $today : $end];
+    }
+
+    private function money(float $value): string
+    {
+        return '$ '.number_format($value, 2, ',', '.');
     }
 
     private function questionMonth(string $text): ?string
