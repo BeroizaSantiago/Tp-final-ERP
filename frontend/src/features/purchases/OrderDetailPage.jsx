@@ -7,7 +7,7 @@ import { Icon } from '../../components/icons'
 import { useToast } from '../../context/ToastContext'
 import { dateTime, money, number } from '../../lib/format'
 import { useApiResource } from '../../lib/useApiResource'
-import { downloadPurchaseOrderPdf, statusTone } from './api'
+import { downloadPurchaseOrderPdf, orderStatusLabel, statusTone } from './api'
 
 function Detail({ label, value, wide }) {
   return (
@@ -71,7 +71,7 @@ export function OrderDetailPage() {
         </div>
 
         <div className="page-actions">
-          <Badge tone={statusTone(order.status_name)}>{order.status_name ?? 'Pendiente'}</Badge>
+          <Badge tone={statusTone(order.status_name)}>{orderStatusLabel(order.status_name) ?? 'Pendiente'}</Badge>
           <button className="erp-btn erp-btn-outline" type="button" onClick={downloadPdf} disabled={downloading}>
             <Icon name="fileList" size={17} />
             {downloading ? 'Descargando…' : 'Descargar PDF'}

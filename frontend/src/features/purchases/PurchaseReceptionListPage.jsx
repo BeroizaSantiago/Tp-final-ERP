@@ -1,17 +1,19 @@
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 
 import { Badge } from '../../components/Badge'
-import { DataTable } from '../../components/DataTable'
+import { DataTable, Pagination } from '../../components/DataTable'
 import { Icon } from '../../components/icons'
 import { dateTime, normalizePaginator } from '../../lib/format'
 import { useApiResource } from '../../lib/useApiResource'
 import { statusTone } from './api'
 
 export function PurchaseReceptionListPage() {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const page = searchParams.get('page') ?? '1'
   const { data, loading, error, reload } =
-    useApiResource('/purchase-receptions')
+    useApiResource(`/purchase-receptions?${new URLSearchParams({ page })}`)
 
-  const { items } = normalizePaginator(data)
+  const { items, meta } = normalizePaginator(data)
 
   const columns = [
     {
@@ -118,6 +120,7 @@ export function PurchaseReceptionListPage() {
           error={error}
           onRetry={reload}
           emptyText="Todavía no hay recepciones registradas"
+          footer={<Pagination meta={meta} onChange={(nextPage) => setSearchParams({ page: String(nextPage) }, { replace: true })} />}
         />
       </div>
     </>

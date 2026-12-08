@@ -7,7 +7,7 @@ import { Icon } from '../../components/icons'
 import { useToast } from '../../context/ToastContext'
 import { ApiError } from '../../lib/api'
 import { date, number } from '../../lib/format'
-import { createPurchaseReception, listPendingPurchaseOrders, statusTone, uploadReceptionAttachments } from './api'
+import { createPurchaseReception, listPendingPurchaseOrders, orderStatusLabel, statusTone, uploadReceptionAttachments } from './api'
 import './reception.css'
 
 const maxAttachments = 10
@@ -393,7 +393,7 @@ export function PurchaseReceptionFormPage() {
               <strong>{selectedOrder.provider?.name ?? selectedOrder.provider_name ?? 'Proveedor'}</strong>
               <small>Orden {selectedOrder.order_number ?? `#${selectedOrder.id}`} · {date(selectedOrder.issue_date)}</small>
             </div>
-            <Badge tone={statusTone(selectedOrder.status_name)}>{selectedOrder.status_name ?? 'Sin estado'}</Badge>
+            <Badge tone={statusTone(selectedOrder.status_name)}>{orderStatusLabel(selectedOrder.status_name) ?? 'Sin estado'}</Badge>
           </div>
         )}
       </FormSection>

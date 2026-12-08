@@ -10,6 +10,7 @@ use App\Models\Purchases\PurchaseReception;
 use App\Models\Purchases\PurchaseReceptionItem;
 use App\Models\Stock\InventoryItem;
 use App\Models\Stock\StockMovement;
+use App\Services\Purchases\PurchaseReceptionBilling;
 use App\Services\StockService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,7 +22,7 @@ use Illuminate\Validation\Rule;
 
 class PurchaseReceptionController extends Controller
 {
-    public function index(Request $request): JsonResponse
+    public function index(Request $request, PurchaseReceptionBilling $billing): JsonResponse
     {
         $data = $request->validate([
             'search' => ['nullable', 'string', 'max:255'],
@@ -31,18 +32,12 @@ class PurchaseReceptionController extends Controller
             'available_for_purchase' => ['sometimes', 'boolean'],
         ]);
 
-        $query = PurchaseReception::query()
+        $query = ($request->boolean('available_for_purchase') ? $billing->available() : PurchaseReception::query())
             ->with([
                 'provider',
                 'purchaseOrder',
                 'items.product',
             ]);
-
-        if ($request->boolean('available_for_purchase')) {
-            $query->whereIn('status_name', PurchaseReception::REGISTERED_STATUSES)
-                ->whereDoesntHave('purchase')
-                ->whereHas('items', fn ($items) => $items->where('quantity_accepted', '>', 0));
-        }
 
         if (!empty($data['search'])) {
             $search = trim($data['search']);
@@ -156,7 +151,7 @@ class PurchaseReceptionController extends Controller
         return response()->json($orders);
     }
 
-    public function show(int $purchaseReception)
+    public function show(int $purchaseReception, PurchaseReceptionBilling $billing)
     {
         $reception = PurchaseReception::query()
             ->with([
@@ -169,9 +164,14 @@ class PurchaseReceptionController extends Controller
             ])
             ->findOrFail($purchaseReception);
 
-        return response()->json([
-            'data' => $reception,
-        ]);
+        $lines = $billing->available()->whereKey($reception->id)->exists()
+            ? $billing->lines($billing->acceptedItems($reception->purchase_order_id))
+            : collect();
+
+        return response()->json(['data' => [
+            ...$reception->toArray(),
+            'purchase_items' => $lines,
+        ]]);
     }
 
     /**
@@ -419,7 +419,7 @@ class PurchaseReceptionController extends Controller
 
             $order->update([
                 'status_name' => $allReceived
-                    ? 'Recibida completa'
+                    ? PurchaseOrder::RECEIVED_STATUS
                     : ($anyReceived
                         ? 'Parcialmente recibida'
                         : 'Pendiente'),

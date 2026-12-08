@@ -13,7 +13,7 @@ export function NotFoundPage() {
       <div className="not-found__scene">
         <img
           className="not-found__image"
-          src={`${import.meta.env.BASE_URL}assets/img/errors/not-found.png`}
+          src={`${import.meta.env?.BASE_URL ?? '/'}assets/img/errors/not-found.png`}
           width="1672"
           height="941"
           alt="La página que buscás no existe o puede haber sido movida."

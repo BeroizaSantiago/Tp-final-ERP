@@ -6,7 +6,9 @@ import { DataTable } from '../../components/DataTable'
 import { Icon } from '../../components/icons'
 import { dateTime, money, normalizePaginator } from '../../lib/format'
 import { useApiResource } from '../../lib/useApiResource'
-import { statusTone } from './api'
+import { orderStatusLabel, statusTone } from './api'
+
+const withoutAccents = (text) => text.normalize('NFD').replace(/\p{Diacritic}/gu, '')
 
 /** Listado de órdenes de compra, réplica de `purchase-orders/index.blade.php`. */
 export function OrderListPage() {
@@ -32,7 +34,8 @@ export function OrderListPage() {
       (o) =>
         String(o.order_number ?? '').toLowerCase().includes(query) ||
         String(o.provider_name ?? o.provider?.name ?? '').toLowerCase().includes(query) ||
-        String(o.status_name ?? '').toLowerCase().includes(query),
+        String(o.status_name ?? '').toLowerCase().includes(query) ||
+        withoutAccents(orderStatusLabel(o.status_name) ?? '').toLowerCase().includes(withoutAccents(query)),
     )
   }, [items, query])
 
@@ -42,7 +45,7 @@ export function OrderListPage() {
     { key: 'provider', header: 'Proveedor', render: (o) => o.provider_name ?? o.provider?.name ?? '—' },
     { key: 'currency_name', header: 'Moneda', render: (o) => o.currency_name ?? 'Pesos' },
     { key: 'total_amount', header: 'Total', align: 'end', render: (o) => money(o.total_amount) },
-    { key: 'status_name', header: 'Estado', render: (o) => <Badge tone={statusTone(o.status_name)}>{o.status_name ?? 'Pendiente'}</Badge> },
+    { key: 'status_name', header: 'Estado', render: (o) => <Badge tone={statusTone(o.status_name)}>{orderStatusLabel(o.status_name) ?? 'Pendiente'}</Badge> },
     { key: 'created_by', header: 'Creado por', render: (o) => o.created_by ?? '—' },
     {
       key: 'actions',

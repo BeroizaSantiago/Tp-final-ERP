@@ -169,6 +169,12 @@ const FILLED_PATHS = {
 
 /** Contornos con stroke (viewBox 0 0 24 24). */
 const OUTLINED_SHAPES = {
+  calendar: (
+    <>
+      <rect x="3" y="5" width="18" height="16" rx="3" />
+      <path d="M7 3v4m10-4v4M3 10h18" />
+    </>
+  ),
   home: (
     <>
       <path d="M2 11.5 12 3l10 8.5" />

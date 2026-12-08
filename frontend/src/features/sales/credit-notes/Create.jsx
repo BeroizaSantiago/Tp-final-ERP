@@ -1,6 +1,7 @@
 /* Vista: Nueva Nota de Crédito. Muestra el formulario para crear una Nota de Crédito. */
 import { useState, useEffect, useRef } from 'react';
 import { Swal } from 'sweetalert';
+import { TextInput } from '../../../components/fields';
 
 const CreditNoteCreate = () => {
   const [sourceInvoice, setSourceInvoice] = useState(null);
@@ -128,8 +129,6 @@ const CreditNoteCreate = () => {
   };
 
   useEffect(() => {
-    issue_date.value = new Date()
-      .toLocaleDateString('en-CA');
     loadReasons();
     // erpEnhanceRemoteSelect(source_invoice_id, { minimum: 1 });
   }, []);
@@ -258,11 +257,6 @@ const CreditNoteCreate = () => {
   };
 
   useEffect(() => {
-    const issueDate = document.getElementById('issue_date');
-    if (issueDate) {
-      issueDate.value = new Date().toLocaleDateString('en-CA');
-    }
-
     const source_invoice_id = document.getElementById('source_invoice_id');
     if (source_invoice_id) {
       // erpEnhanceRemoteSelect(source_invoice_id, { minimum: 1 });
@@ -328,11 +322,11 @@ const CreditNoteCreate = () => {
               </div>
 
               <div className="col-md-3">
-                <label className="form-label" for="issue_date">Fecha</label>
-                <input
+                <TextInput
                   type="date"
-                  className="form-control"
+                  label="Fecha"
                   id="issue_date"
+                  defaultValue={new Date().toLocaleDateString('en-CA')}
                   required
                 />
               </div>

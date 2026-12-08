@@ -2,6 +2,7 @@ import { useId } from 'react'
 import { Link } from 'react-router-dom'
 
 import { Icon } from './icons'
+import { DatePickerInput } from './DatePickerInput'
 
 /**
  * Campo de formulario.
@@ -30,14 +31,15 @@ export function Field({ label, error, hint, required, children, htmlFor, classNa
 export function TextInput({ label, error, hint, required, className = '', ...props }) {
   const generatedId = useId()
   const id = props.id ?? generatedId
+  const isDate = props.type === 'date' || props.type === 'datetime-local'
 
   return (
-    <Field label={label} error={error} hint={hint} required={required} htmlFor={id} className={className}>
-      <input
+    <Field label={label} error={error} hint={hint} required={required} htmlFor={isDate ? `${id}-trigger` : id} className={className}>
+      {isDate ? <DatePickerInput {...props} id={id} required={required} error={error} /> : <input
         {...props}
         id={id}
         className={`erp-control ${error ? 'is-invalid' : ''} ${props.className ?? ''}`.trim()}
-      />
+      />}
     </Field>
   )
 }

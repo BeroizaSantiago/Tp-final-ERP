@@ -8,6 +8,7 @@ use App\Models\Products\ProductVariant;
 use App\Models\Purchases\Provider;
 use App\Models\Purchases\Purchase;
 use App\Models\Purchases\PurchaseItem;
+use App\Models\Purchases\PurchaseOrder;
 use App\Models\Purchases\PurchaseReception;
 use App\Models\Stock\InventoryItem;
 use App\Models\Stock\StockMovement;
@@ -16,6 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use App\Services\Finance\ProviderPaymentOrderService;
+use App\Services\Purchases\PurchaseReceptionBilling;
 
 /**
  * Controlador de Compra.
@@ -119,10 +121,13 @@ class PurchaseController extends Controller
             'perceptions.*.calculated_amount'=>['nullable','numeric','min:0'], 'perceptions.*.is_automatic'=>['nullable','boolean'],
         ]);
 
-        return DB::transaction(function () use ($data) {
+        $source = isset($data['purchase_reception_id'])
+            ? PurchaseReception::findOrFail($data['purchase_reception_id']) : null;
+
+        return DB::transaction(function () use ($data, $source) {
             $receptionId = $data['purchase_reception_id'] ?? null;
-            if ($receptionId) {
-                $data = $this->applyReceptionSource($data, $receptionId);
+            if ($source) {
+                $data = $this->applyReceptionSource($data, $source);
             }
 
             $provider = Provider::findOrFail($data['provider_id']);
@@ -347,13 +352,14 @@ class PurchaseController extends Controller
         });
     }
 
-    private function applyReceptionSource(array $data, int $receptionId): array
+    private function applyReceptionSource(array $data, PurchaseReception $reception): array
     {
-        $reception = PurchaseReception::query()->lockForUpdate()->findOrFail($receptionId);
-        if (!in_array($reception->status_name, PurchaseReception::REGISTERED_STATUSES, true)
-            || $reception->purchase()->exists()) {
+        PurchaseOrder::query()->lockForUpdate()->findOrFail($reception->purchase_order_id);
+        $billing = app(PurchaseReceptionBilling::class);
+
+        if (!$billing->available()->whereKey($reception->id)->exists()) {
             throw ValidationException::withMessages([
-                'purchase_reception_id' => 'La recepción ya tiene un comprobante o no está disponible para facturar.',
+                'purchase_reception_id' => 'Solo se puede facturar desde la última recepción de una orden recibida por completo y pendiente de facturar.',
             ]);
         }
         if (in_array($data['receipt_type_name'], ['Nota de Crédito', 'Nota de Débito'], true)) {
@@ -362,26 +368,27 @@ class PurchaseController extends Controller
             ]);
         }
 
-        $receivedItems = $reception->items()->where('quantity_accepted', '>', 0)->get()->keyBy('id');
+        $acceptedItems = $billing->acceptedItems($reception->purchase_order_id);
+        $receivedItems = $billing->lines($acceptedItems)->keyBy('id');
         $charges = collect($data['items'])->keyBy('reception_item_id');
         if ($receivedItems->isEmpty() || $receivedItems->keys()->diff($charges->keys())->isNotEmpty()
             || $receivedItems->count() !== $charges->count()) {
             throw ValidationException::withMessages([
-                'items' => 'Cargá los importes de todos los ítems aceptados de esta recepción.',
+                'items' => 'Cargá los importes de todos los ítems aceptados y pendientes de facturar de la orden.',
             ]);
         }
 
         $movements = DB::table('stock_movements as movements')
             ->join('inventory_items as inventory', 'inventory.id', '=', 'movements.inventory_item_id')
             ->where('movements.reference_type', 'purchase_reception')
-            ->where('movements.reference_id', $receptionId)
+            ->whereIn('movements.reference_id', $acceptedItems->pluck('purchase_reception_id')->unique()->values())
             ->where('movements.quantity', '>', 0)
             ->get(['inventory.product_id', 'inventory.product_variant_id', 'inventory.branch_name',
                 'inventory.warehouse_name', 'movements.quantity']);
         $locations = $movements->unique(fn ($movement) => [$movement->branch_name, $movement->warehouse_name]);
         if ($locations->count() !== 1 || !$locations->first()->branch_name || !$locations->first()->warehouse_name) {
             throw ValidationException::withMessages([
-                'purchase_reception_id' => 'No se pudo identificar el depósito de la recepción.',
+                'purchase_reception_id' => 'No se pudo identificar un depósito común para las recepciones de la orden.',
             ]);
         }
 
@@ -391,7 +398,7 @@ class PurchaseController extends Controller
             if ($receivedStock->pluck('product_variant_id')->unique()->count() !== 1
                 || abs($receivedStock->sum('quantity') - $items->sum('quantity_accepted')) > 0.00001) {
                 throw ValidationException::withMessages([
-                    'items' => 'Los ítems aceptados no coinciden con los movimientos de stock de la recepción.',
+                    'items' => 'Los ítems aceptados no coinciden con los movimientos de stock de las recepciones.',
                 ]);
             }
         }

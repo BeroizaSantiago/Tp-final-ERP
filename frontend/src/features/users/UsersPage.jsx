@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { Badge } from '../../components/Badge'
 import { DataTable, Pagination } from '../../components/DataTable'
 import { FormSection, PageHeader, Select, TextInput } from '../../components/fields'
+import { Icon } from '../../components/icons'
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { apiRequest } from '../../lib/api'
@@ -19,6 +20,36 @@ const fields = [
 export function UsersPage() {
   const { user } = useAuth()
   return user?.role === 'Administrador' ? <UserManagement user={user} /> : <Navigate to="/dashboard" replace />
+}
+
+function EditUserDialog({ saving, onClose, children }) {
+  const dialogRef = useRef(null)
+
+  useEffect(() => {
+    const dialog = dialogRef.current
+    dialog.showModal()
+    return () => dialog.close()
+  }, [])
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="modal-card modal-card--form"
+      aria-labelledby="edit-user-title"
+      onCancel={(event) => {
+        event.preventDefault()
+        if (!saving) onClose()
+      }}
+    >
+      <div className="modal-card-head">
+        <h2 className="modal-card-title" id="edit-user-title">Editar usuario</h2>
+        <button className="modal-card-close" type="button" disabled={saving} onClick={onClose} aria-label="Cerrar edición">
+          <Icon name="close" size={18} />
+        </button>
+      </div>
+      <div className="modal-card-body">{children}</div>
+    </dialog>
+  )
 }
 
 function UserManagement({ user }) {
@@ -83,32 +114,39 @@ function UserManagement({ user }) {
     ) },
   ]
 
+  const closeForm = () => setForm(null)
+  const accountForm = form && (
+    <form onSubmit={save}>
+      <div className="form-grid">
+        {fields.map(([key, label, type, maxLength]) => (
+          <TextInput key={key} label={label} type={type} maxLength={maxLength} required value={form[key]} onChange={change(key)} disabled={saving} error={error?.errors?.[key]?.[0]} />
+        ))}
+        <Select label="Rol" required value={form.role_id} onChange={change('role_id')} disabled={saving || roles.loading || Boolean(roles.error) || form.id === user.id}
+          options={(roles.data ?? []).filter((role) => role.is_active || role.id === form.role_id).map((role) => ({ value: role.id, label: role.name }))}
+          error={error?.errors?.role_id?.[0]} />
+        <TextInput label="Contraseña" type="password" autoComplete="new-password" minLength={6} required={!form.id} disabled={saving}
+          hint={form.id ? 'Dejala vacía para conservar la actual.' : 'Usá al menos 6 caracteres.'} value={form.password} onChange={change('password')} error={error?.errors?.password?.[0]} />
+        <TextInput label="Confirmar contraseña" type="password" autoComplete="new-password" required={!form.id || Boolean(form.password)}
+          disabled={saving} value={form.password_confirmation} onChange={change('password_confirmation')} />
+      </div>
+      {roles.error && <p role="alert">No se pudieron cargar los roles. <button type="button" className="erp-btn erp-btn-outline" onClick={roles.reload}>Reintentar</button></p>}
+      {error && <p role="alert" className="erp-invalid-feedback">{error.message}</p>}
+      <div className="form-actions">
+        <button type="button" className="erp-btn erp-btn-outline" disabled={saving} onClick={closeForm}>Cancelar</button>
+        <button type="submit" className="erp-btn erp-btn-primary" disabled={saving || roles.loading || Boolean(roles.error)}>{saving ? 'Guardando…' : 'Guardar usuario'}</button>
+      </div>
+    </form>
+  )
+
   return <>
     <PageHeader title="Usuarios" subtitle="Creá cuentas del ERP y asigná sus roles." actions={
       <button type="button" className="erp-btn erp-btn-primary" disabled={saving} onClick={() => open()}>Nuevo usuario</button>
     } />
-    {form && <form onSubmit={save}>
-      <FormSection title={form.id ? 'Editar usuario' : 'Nuevo usuario'}>
-        <div className="form-grid">
-          {fields.map(([key, label, type, maxLength]) => (
-            <TextInput key={key} label={label} type={type} maxLength={maxLength} required value={form[key]} onChange={change(key)} disabled={saving} error={error?.errors?.[key]?.[0]} />
-          ))}
-          <Select label="Rol" required value={form.role_id} onChange={change('role_id')} disabled={saving || roles.loading || Boolean(roles.error) || form.id === user.id}
-            options={(roles.data ?? []).filter((role) => role.is_active || role.id === form.role_id).map((role) => ({ value: role.id, label: role.name }))}
-            error={error?.errors?.role_id?.[0]} />
-          <TextInput label="Contraseña" type="password" autoComplete="new-password" minLength={6} required={!form.id} disabled={saving}
-            hint={form.id ? 'Dejala vacía para conservar la actual.' : 'Usá al menos 6 caracteres.'} value={form.password} onChange={change('password')} error={error?.errors?.password?.[0]} />
-          <TextInput label="Confirmar contraseña" type="password" autoComplete="new-password" required={!form.id || Boolean(form.password)}
-            disabled={saving} value={form.password_confirmation} onChange={change('password_confirmation')} />
-        </div>
-        {roles.error && <p role="alert">No se pudieron cargar los roles. <button type="button" className="erp-btn erp-btn-outline" onClick={roles.reload}>Reintentar</button></p>}
-        {error && <p role="alert" className="erp-invalid-feedback">{error.message}</p>}
-        <div className="form-actions">
-          <button type="button" className="erp-btn erp-btn-outline" disabled={saving} onClick={() => setForm(null)}>Cancelar</button>
-          <button type="submit" className="erp-btn erp-btn-primary" disabled={saving || roles.loading || Boolean(roles.error)}>{saving ? 'Guardando…' : 'Guardar usuario'}</button>
-        </div>
-      </FormSection>
-    </form>}
+    {form && (form.id ? (
+      <EditUserDialog saving={saving} onClose={closeForm}>{accountForm}</EditUserDialog>
+    ) : (
+      <FormSection title="Nuevo usuario">{accountForm}</FormSection>
+    ))}
     <div className="erp-card">
       <div className="erp-card-head">
         <h2 className="erp-card-title">Listado de usuarios</h2>

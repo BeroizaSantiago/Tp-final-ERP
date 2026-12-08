@@ -198,10 +198,19 @@ export function variantColor(variant) {
 }
 
 const STATUS_TONES = [
-  [/pagada|recibida|completada|aprobada/, 'success'],
-  [/pendiente|parcial|borrador|registrado/, 'warning'],
   [/anulada|cancelada|rechazada/, 'danger'],
+  [/pendiente|parcial|borrador|con incidencias|registrado/, 'warning'],
+  [/pagada|recibida|completada|aprobada|registrada/, 'success'],
 ]
+
+const ORDER_STATUS_LABELS = {
+  'Parcialmente recibida': 'Recepción parcial',
+  'Recibida completa': 'Recepción completa',
+}
+
+export function orderStatusLabel(status) {
+  return ORDER_STATUS_LABELS[status] ?? status
+}
 
 /** Mismo criterio de color de estado que las vistas Blade. */
 export function statusTone(status) {

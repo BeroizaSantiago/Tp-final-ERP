@@ -12,6 +12,8 @@ use Illuminate\Database\Eloquent\Model;
  */
 class PurchaseOrder extends Model
 {
+    public const RECEIVED_STATUS = 'Recibida completa';
+
     protected $guarded = [];
 
     public function provider()

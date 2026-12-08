@@ -180,7 +180,7 @@ export function PurchaseFormPage() {
   const receptionSelection = useMemo(() => reception ? {
     label: `Recepción N.º ${reception.id} · ${reception.purchase_order?.order_number ?? date(reception.received_at)}`,
   } : null, [reception])
-  const receivedItems = (reception?.items ?? []).filter((item) => Number(item.quantity_accepted) > 0)
+  const receivedItems = (reception?.purchase_items ?? [])
     .map((item) => ({
       reception_item_id: item.id,
       product_id: item.product_id,
@@ -290,7 +290,7 @@ export function PurchaseFormPage() {
     const validItems = displayedItems.filter((item) => item.product_id)
 
     if (invalidReception) {
-      toast.error('Recepción no disponible', 'Elegí una recepción pendiente de facturar.')
+      toast.error('Recepción no disponible', 'Elegí la última recepción de una orden completa y pendiente de facturar.')
       return
     }
 
@@ -399,7 +399,7 @@ export function PurchaseFormPage() {
         {receptionError && receptionId && <p className="form-help" role="alert">{receptionError.message}</p>}
         {reception?.purchase && <p className="form-help" role="alert">Esta recepción ya tiene un comprobante registrado.</p>}
         {reception && !reception.purchase && !receivedItems.length && (
-          <p className="form-help" role="alert">La recepción no tiene unidades aceptadas para facturar.</p>
+          <p className="form-help" role="alert">La compra se registra desde la última recepción de una orden completa con unidades aceptadas pendientes de facturar.</p>
         )}
       </FormSection>
 
@@ -555,7 +555,7 @@ export function PurchaseFormPage() {
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1rem' }}>
           {receptionId ? (
-            <span className="form-help">Las cantidades corresponden a las unidades aceptadas en la recepción.</span>
+            <span className="form-help">Las cantidades reúnen las unidades aceptadas y pendientes de facturar de todas las recepciones de la orden.</span>
           ) : (
             <button type="button" className="erp-btn erp-btn-outline" onClick={() => setItems((current) => [...current, emptyItem()])}>
               <Icon name="add" size={16} />

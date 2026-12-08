@@ -178,10 +178,10 @@ export function PurchaseReceptionDetailPage() {
           )}
           {record.purchase ? (
             <Link className="erp-btn erp-btn-outline" to={`/compras/${record.purchase.id}`}>Ver comprobante</Link>
-          ) : counts[2][1] > 0 && (
+          ) : Boolean(record.purchase_items?.length) && (
             <Link className="erp-btn erp-btn-primary" to={`/compras/nueva?recepcion=${record.id}`}>
               <Icon name="add" size={17} />
-              Registrar compra
+              Registrar compra de la orden
             </Link>
           )}
         </div>

@@ -33,9 +33,11 @@ export function PurchaseListPage() {
   const { options: providers } = useMasterOptions('providers')
 
   useEffect(() => {
+    const value = search.trim()
+    if (value === (searchParams.get('search') ?? '')) return
+
     const timer = window.setTimeout(() => {
       const next = new URLSearchParams(searchParams)
-      const value = search.trim()
 
       if (value) {
         next.set('search', value)
@@ -48,7 +50,7 @@ export function PurchaseListPage() {
     }, 300)
 
     return () => window.clearTimeout(timer)
-  }, [search])
+  }, [search, searchParams, setSearchParams])
 
   const path = useMemo(() => {
     const params = new URLSearchParams({

@@ -1,0 +1,167 @@
+.erp-date-native {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.erp-date-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.erp-date-trigger[aria-expanded='true'] {
+  border-color: var(--erp-primary);
+}
+
+.erp-date-placeholder,
+.erp-date-trigger svg {
+  color: var(--erp-secondary-color);
+}
+
+.erp-date-trigger[aria-expanded='true'] svg {
+  color: var(--erp-primary);
+}
+
+.erp-date-popover {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  z-index: 120;
+  width: min(20rem, calc(100vw - 1rem));
+  padding: 0.85rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--erp-heading-color);
+  background: var(--erp-paper-bg);
+  border: 1px solid var(--erp-border-color);
+  border-radius: 0.85rem;
+  box-shadow: 0 0.7rem 2rem rgb(26 17 46 / 20%);
+}
+
+.erp-date-header {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr) 4.75rem 2rem;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.erp-date-popover .erp-control {
+  padding: 0.4rem 0.5rem;
+  font-size: 0.85rem;
+  background-color: var(--erp-body-bg);
+}
+
+.erp-date-popover .erp-select {
+  padding-right: 1.4rem;
+  background-position: right 0.35rem center;
+}
+
+.erp-date-header select {
+  text-transform: capitalize;
+}
+
+.erp-date-nav,
+.erp-date-day {
+  display: grid;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 0.45rem;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.erp-date-nav {
+  height: 2rem;
+  background: var(--erp-body-bg);
+}
+
+.erp-date-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.15rem;
+  margin-top: 0.65rem;
+  text-align: center;
+}
+
+.erp-date-weekday {
+  padding: 0.2rem 0;
+  color: var(--erp-body-color);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.erp-date-day {
+  min-height: 2rem;
+  padding: 0;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.erp-date-day[data-outside='true'] {
+  color: var(--erp-secondary-color);
+}
+
+.erp-date-day[aria-current='date'] {
+  border-color: var(--erp-primary);
+  font-weight: 700;
+}
+
+.erp-date-day[aria-pressed='true'] {
+  color: #fff;
+  background: color-mix(in srgb, var(--erp-primary) 82%, #38205b);
+  font-weight: 700;
+}
+
+.erp-date-nav:not(:disabled):hover,
+.erp-date-day:not(:disabled, [aria-pressed='true']):hover {
+  background: var(--erp-accent-soft);
+  color: var(--erp-heading-color);
+}
+
+.erp-date-nav:focus-visible,
+.erp-date-day:focus-visible {
+  outline: 2px solid var(--erp-primary);
+  outline-offset: 1px;
+}
+
+.erp-date-day:disabled {
+  color: var(--erp-secondary-color);
+  text-decoration: line-through;
+  cursor: not-allowed;
+}
+
+.erp-date-nav:disabled {
+  color: var(--erp-secondary-color);
+  cursor: not-allowed;
+}
+
+.erp-date-time {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  font-size: 0.8rem;
+}
+
+.erp-date-time select {
+  margin-top: 0.2rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.erp-date-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.4rem;
+  margin-top: 0.65rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--erp-border-color);
+}

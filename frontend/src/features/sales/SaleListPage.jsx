@@ -7,7 +7,7 @@ import { Icon } from '../../components/icons'
 import { dateTime, money, normalizePaginator } from '../../lib/format'
 import { useApiResource } from '../../lib/useApiResource'
 import { useMasterOptions } from '../masters/useMasterOptions'
-import { statusTone } from './api'
+import { saleStatusLabel, statusTone } from './api'
 
 const CURRENCIES = ['Pesos', 'Dólares']
 
@@ -23,14 +23,16 @@ export function SaleListPage() {
   const page = Number(searchParams.get('page') ?? 1)
   const clientId = searchParams.get('client_id') ?? ''
   const currency = searchParams.get('currency_name') ?? ''
-  const status = searchParams.get('status_name') ?? ''
+  const status = saleStatusLabel(searchParams.get('status_name')) ?? ''
 
   const { options: clients, loading: clientsLoading, error: clientsError } = useMasterOptions('clients')
 
   useEffect(() => {
+    const value = search.trim()
+    if (value === (searchParams.get('search') ?? '')) return
+
     const timer = window.setTimeout(() => {
       const next = new URLSearchParams(searchParams)
-      const value = search.trim()
 
       if (value) {
         next.set('search', value)
@@ -148,7 +150,7 @@ export function SaleListPage() {
       header: 'Estado',
       render: (p) => (
         <Badge tone={statusTone(p.status_name)}>
-          {p.status_name ?? 'Pendiente'}
+          {saleStatusLabel(p.status_name) ?? 'Pendiente'}
         </Badge>
       ),
     },

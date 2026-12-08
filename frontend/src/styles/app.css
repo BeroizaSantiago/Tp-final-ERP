@@ -780,6 +780,17 @@
   padding: 0;
 }
 
+dialog.modal-card--form {
+  width: min(38rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  color: var(--erp-body-color);
+}
+
+dialog.modal-card--form::backdrop {
+  background: rgb(24 21 39 / 55%);
+  backdrop-filter: blur(3px);
+}
+
 .modal-card-head {
   display: flex;
   align-items: flex-start;

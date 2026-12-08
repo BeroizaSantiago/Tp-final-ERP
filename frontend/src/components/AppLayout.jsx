@@ -321,12 +321,6 @@ export function AppLayout() {
         </div>
 
         <nav className="app-sidebar-nav">
-          {user?.role === 'Administrador' && (
-            <NavLink to="/usuarios" className={({ isActive }) => `app-nav-link${isActive ? ' is-active' : ''}`}>
-              <Icon name="users" size={18} />
-              <span>Usuarios</span>
-            </NavLink>
-          )}
           <NavLink
             to="/dashboard"
             className={({ isActive }) => `app-nav-link${isActive ? ' is-active' : ''}`}
@@ -466,6 +460,12 @@ export function AppLayout() {
               </div>
             </div>
           </div>
+          {user?.role === 'Administrador' && (
+            <NavLink to="/usuarios" className={({ isActive }) => `app-nav-link${isActive ? ' is-active' : ''}`}>
+              <Icon name="users" size={18} />
+              <span>Usuarios</span>
+            </NavLink>
+          )}
         </nav>
 
         <div className="app-sidebar-foot">
