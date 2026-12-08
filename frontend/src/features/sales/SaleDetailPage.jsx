@@ -6,7 +6,7 @@ import { Icon } from '../../components/icons'
 import { useToast } from '../../context/ToastContext'
 import { dateTime, money, number } from '../../lib/format'
 import { useApiResource } from '../../lib/useApiResource'
-import { downloadInvoicePdf, statusTone } from './api'
+import { downloadInvoicePdf, saleStatusLabel, statusTone } from './api'
 
 function Detail({ label, value, wide }) {
   return (
@@ -66,7 +66,7 @@ export function SaleDetailPage() {
         </div>
 
         <div className="page-actions">
-          <Badge tone={statusTone(sale.status_name)}>{sale.status_name ?? 'Sin estado'}</Badge>
+          <Badge tone={statusTone(sale.status_name)}>{saleStatusLabel(sale.status_name) ?? 'Sin estado'}</Badge>
           {sale.stock_applied_at ? (
             <button
               className="erp-btn erp-btn-outline"

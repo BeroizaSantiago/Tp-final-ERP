@@ -35,6 +35,8 @@ use Illuminate\Support\Facades\Mail;
  */
 class InvoiceController extends SalesDocumentController
 {
+    private const PENDING_STATUSES = ['Pendiente', 'Pend. Cobro', 'Pendiente cob', 'Pendiente cobro'];
+
     public function index(Request $request)
     {
         $query = Invoice::query()
@@ -65,7 +67,12 @@ class InvoiceController extends SalesDocumentController
 
         // Filtrar por estado.
         if ($request->filled('status_name')) {
-            $query->where('status_name', $request->query('status_name'));
+            $status = trim((string) $request->query('status_name'));
+            if (in_array(mb_strtolower($status), array_map('mb_strtolower', self::PENDING_STATUSES), true)) {
+                $query->whereIn('status_name', self::PENDING_STATUSES);
+            } else {
+                $query->where('status_name', $status);
+            }
         }
 
         if ($request->filled('search')) {

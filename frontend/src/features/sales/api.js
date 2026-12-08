@@ -322,9 +322,13 @@ const STATUS_TONES = [
   [/anulada|cancelada|rechazada/, 'danger'],
 ]
 
+export function saleStatusLabel(status) {
+  return /^(?:pend\. cobro|pendiente cob(?:ro)?)$/i.test(status ?? '') ? 'Pendiente' : status
+}
+
 /** Mismo criterio de color de estado que las vistas Blade. */
 export function statusTone(status) {
-  const value = String(status ?? '').toLowerCase()
+  const value = String(saleStatusLabel(status) ?? '').toLowerCase()
 
   const match = STATUS_TONES.find(([pattern]) => pattern.test(value))
 
