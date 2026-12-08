@@ -118,7 +118,7 @@ class InvoicePaymentSettlementService
 
             $invoice->update([
                 'balance' => $balance,
-                'status_name' => $balance <= 0.005 ? 'Cobrada' : 'Pend. Cobro',
+                'status_name' => $balance <= 0.005 ? 'Cobrada' : 'Pendiente',
                 'status_id' => $balance <= 0.005 ? 2 : 6,
             ]);
 

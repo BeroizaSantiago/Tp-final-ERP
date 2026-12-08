@@ -133,7 +133,7 @@ class VoucherService
             $collected = (float) $invoice->payments()->sum('total_paid');
             $invoice->update([
                 'balance' => max(0, (float) $invoice->total_amount - $collected),
-                'status_name' => 'Pend. Cobro',
+                'status_name' => 'Pendiente',
                 'status_id' => 6,
             ]);
         }

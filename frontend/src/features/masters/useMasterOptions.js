@@ -24,7 +24,7 @@ export function useMasterOptions(resource, { enabled = true } = {}) {
       .filter((item) => item.id !== null && item.id !== undefined)
       .map((item) => ({
         value: String(item.id),
-        label: item.name ?? item.provider_name ?? item.business_name ?? '',
+        label: item.name || item.fantasy_name || item.provider_name || item.business_name || '',
       }))
       .filter((item) => item.label !== '')
   }, [data])

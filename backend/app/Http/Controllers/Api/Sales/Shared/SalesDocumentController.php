@@ -160,7 +160,7 @@ abstract class SalesDocumentController extends Controller
                 'total_amount' => $totalAmount,
                 'balance' => $totalAmount,
 
-                'status_name' => 'Pend. Cobro',
+                'status_name' => 'Pendiente',
                 'status_id' => 6,
                 'printed' => false,
                 'is_credit' => false,

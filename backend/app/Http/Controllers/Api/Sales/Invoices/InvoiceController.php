@@ -53,9 +53,20 @@ class InvoiceController extends SalesDocumentController
             $query->where('client_id', $request->client_id);
         }
 
-        // Los registros sin aplicación de stock son borradores de la pantalla
-        // de pago, no facturas finalizadas.
-        $query->whereNotNull('stock_applied_at');
+        // Filtrar por letra del comprobante: A, B o C.
+        if ($request->filled('letter')) {
+            $query->where('letter', $request->query('letter'));
+        }
+
+        // Filtrar por moneda.
+        if ($request->filled('currency_name')) {
+            $query->where('currency_name', $request->query('currency_name'));
+        }
+
+        // Filtrar por estado.
+        if ($request->filled('status_name')) {
+            $query->where('status_name', $request->query('status_name'));
+        }
 
         if ($request->filled('search')) {
             $search = $request->search;
@@ -78,7 +89,7 @@ class InvoiceController extends SalesDocumentController
         return $query
             ->orderByDesc('issue_date')
             ->orderByDesc('id')
-            ->paginate(20);
+            ->paginate(min(max((int) $request->query('per_page', 20), 1), 100));
     }
 
     public function store(Request $request)
@@ -416,7 +427,7 @@ class InvoiceController extends SalesDocumentController
                     'balance' => $currentRealBalance,
                     'current_account_amount' => $amount,
 
-                    'status_name' => 'Pend. Cobro',
+                    'status_name' => 'Pendiente',
                     'status_id' => 6,
                     'is_credit' => true,
                 ]);
@@ -604,7 +615,7 @@ class InvoiceController extends SalesDocumentController
 
                 'status_name' => $isCollected
                     ? 'Cobrada'
-                    : 'Pend. Cobro',
+                    : 'Pendiente',
 
                 'status_id' => $isCollected
                     ? 2

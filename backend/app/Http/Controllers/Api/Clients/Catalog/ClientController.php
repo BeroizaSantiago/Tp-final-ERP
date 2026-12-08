@@ -17,9 +17,22 @@ class ClientController extends Controller
     {
         $search = trim((string) $request->query('search', ''));
 
-        if ($request->boolean('lookup') && mb_strlen($search) < 3) {
-            return Client::query()->whereRaw('1 = 0')->paginate($this->perPage($request));
-        }
+        if ($request->boolean('lookup')) {
+        return Client::query()
+        ->where('is_active', true)
+        ->when($search !== '', function ($query) use ($search) {
+            $query->where(function ($query) use ($search) {
+                $query->where('name', 'like', "%{$search}%")
+                    ->orWhere('fantasy_name', 'like', "%{$search}%")
+                    ->orWhere('document_number', 'like', "%{$search}%")
+                    ->orWhere('code', 'like', "%{$search}%")
+                    ->orWhere('email', 'like', "%{$search}%");
+            });
+        })
+        ->orderBy('name')
+        ->limit(100)
+        ->get(['id', 'name', 'fantasy_name', 'code']);
+}
 
         return Client::query()
             ->when($search !== '', function ($query) use ($search) {

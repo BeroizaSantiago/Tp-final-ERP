@@ -144,7 +144,7 @@ class SalesClientsAndCashSheetTest extends TestCase
             'tax_amount' => 21,
             'total_amount' => 121,
             'balance' => 121,
-            'status_name' => 'Pend. Cobro',
+            'status_name' => 'Pendiente',
             'status_id' => 6,
             'customer_name' => $client->name,
         ]);
