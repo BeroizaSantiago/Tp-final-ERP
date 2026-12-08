@@ -87,6 +87,16 @@ class RequestIAController extends Controller
 
         $recomendacionDesdeChat = false;
         $esConsultaBibliografica = $datos['tipo_solicitud'] === 'consulta_bibliografica';
+
+        if ($esConsultaBibliografica && $contextBuilder->isCurrentStockTotalQuestion($datos['solicitud'])) {
+            abort_unless($request->user()->is_active, 403, 'Necesitás una cuenta activa para consultar Stock.');
+
+            return response()->json(['data' => [
+                'respuesta' => $contextBuilder->currentStockTotalAnswer(),
+                'modelo_ia' => 'catalogo-local',
+            ]]);
+        }
+
         $semester = app(\App\Services\IA\SemesterSalesAnalysis::class);
         if ($esConsultaBibliografica && $semester->understands($datos['solicitud'])) {
             abort_unless($request->user()->is_active, 403, 'Necesitás una cuenta activa para consultar ventas.');

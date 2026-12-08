@@ -1,0 +1,82 @@
+.not-found {
+  position: relative;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: radial-gradient(ellipse, #faf6ff 30%, #dfcef8 100%);
+}
+
+.not-found__scene {
+  position: absolute;
+  top: calc(50% - clamp(0px, 6.754vw - 12dvh, 4dvh));
+  left: 50%;
+  transform: translate(-50%, -50%);
+  /* Cubrí la ventana sin deformar la ilustración ni cortar el botón. */
+  width: min(max(100%, 177.68dvh), 235dvh);
+  container-type: inline-size;
+}
+
+.not-found__image {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.not-found__home {
+  position: absolute;
+  top: 85.6%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55em;
+  width: clamp(12rem, 23.2%, 25rem);
+  min-height: clamp(2.75rem, 4.7cqw, 5rem);
+  padding: 0.5em 0.75em;
+  border-radius: clamp(0.8rem, 1.85cqw, 2rem);
+  background: linear-gradient(170deg, #9e2cff, #5807cc 65%, #410bb1);
+  box-shadow: 0 0.5rem 1rem #4a06ad45;
+  color: #fff;
+  text-decoration: none;
+  font-size: clamp(0.95rem, 1.65cqw, 1.75rem);
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.not-found__home:hover {
+  filter: brightness(1.12);
+}
+
+.not-found__home:focus-visible {
+  outline: 3px solid #3d0d83;
+  outline-offset: 4px;
+}
+
+@media (max-aspect-ratio: 1/1), (min-aspect-ratio: 47/20) {
+  .not-found::before {
+    content: '';
+    position: absolute;
+    inset: -2rem;
+    background: url('/assets/img/errors/not-found.png') center / cover;
+    filter: blur(2rem);
+    opacity: 0.5;
+  }
+}
+
+@media (max-aspect-ratio: 1/1) {
+  .not-found__scene {
+    width: min(155vw, 177.68dvh);
+  }
+
+  .not-found__image {
+    mask-image: linear-gradient(transparent, #000 13%, #000 91%, transparent);
+  }
+}
+
+@media (min-aspect-ratio: 47/20) {
+  .not-found__image {
+    mask-image: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent);
+  }
+}

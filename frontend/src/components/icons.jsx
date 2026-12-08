@@ -169,6 +169,12 @@ const FILLED_PATHS = {
 
 /** Contornos con stroke (viewBox 0 0 24 24). */
 const OUTLINED_SHAPES = {
+  home: (
+    <>
+      <path d="M2 11.5 12 3l10 8.5" />
+      <path d="M5 9v12h4v-6h6v6h4V9" />
+    </>
+  ),
   // Mostrar contraseña
   eye: (
     <>

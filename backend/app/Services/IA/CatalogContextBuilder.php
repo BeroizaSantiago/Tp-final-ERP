@@ -311,6 +311,20 @@ class CatalogContextBuilder
     }
 
     /** Resuelve localmente preguntas cuantitativas o listados del catálogo. */
+    public function isCurrentStockTotalQuestion(string $query): bool
+    {
+        $text = trim(Str::lower(Str::ascii(Str::squish($query))), ' ?!.');
+
+        return (bool) preg_match('/^cuanto stock(?: (?:tenemos|hay))?(?: (?:actualmente|hoy|en total))?$/', $text);
+    }
+
+    public function currentStockTotalAnswer(): string
+    {
+        $units = (float) Product::query()->where('is_active', true)->sum('current_stock');
+
+        return 'Actualmente tenemos '.$this->plainNumber($units).' unidades en stock entre todos los libros activos.';
+    }
+
     public function isHighestInventoryValueQuestion(string $query): bool
     {
         $text = Str::lower(Str::ascii($query));

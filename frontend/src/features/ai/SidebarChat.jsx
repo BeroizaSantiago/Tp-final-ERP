@@ -8,6 +8,7 @@ import { responseText } from './responseText'
 import './sidebarChat.css'
 
 const stockQuestion = '¿Cuánto stock tiene este libro?'
+const suggestedQuestions = ['¿Cuánto stock tenemos actualmente?', '¿Cuánto vendimos el mes pasado?']
 const localReplyDisplayMs = 3200
 
 export function SidebarChat({ open, onClose, stockView }) {
@@ -108,8 +109,8 @@ export function SidebarChat({ open, onClose, stockView }) {
         {!messages.length && <div className="sidebar-chat-welcome">
           <Icon name="sparkle" size={32} />
           <h3>¿En qué te puedo ayudar?</h3>
-          <p>Consultá por libros, autores o temas del catálogo.</p>
-          {['¿Qué libros tenemos de Tolkien?', '¿Cuántos libros de ciencia ficción tenemos en inventario?', '¿Cuánto vendimos de ciencia ficción el mes pasado y qué libros conviene reponer?'].map((question) => (
+          <p>Consultá por el stock, las ventas o el catálogo.</p>
+          {suggestedQuestions.map((question) => (
             <button className="erp-btn erp-btn-outline" type="button" key={question}
               onClick={() => { setDraft(question); input.current?.focus() }}>{question}</button>
           ))}
