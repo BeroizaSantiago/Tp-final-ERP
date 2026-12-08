@@ -42,6 +42,13 @@
   text-decoration: none;
 }
 
+.app-sidebar-brand-image {
+  display: block;
+  width: 2.1rem;
+  height: 2.1rem;
+  object-fit: contain;
+}
+
 .app-sidebar-close {
   display: none;
   padding: 0.25rem 0.4rem;
@@ -275,6 +282,12 @@
   min-width: 0;
 }
 
+.sidebar-user-chevron {
+  flex-shrink: 0;
+  margin-left: auto;
+  color: var(--erp-secondary-color);
+}
+
 .sidebar-user-logout {
   display: grid;
   flex-shrink: 0;
@@ -293,6 +306,7 @@
 
 .sidebar-user-menu {
   position: absolute;
+  z-index: 1;
   right: 0;
   bottom: calc(100% + 0.4rem);
   left: 0;
@@ -312,6 +326,7 @@
 }
 
 .sidebar-user-action {
+  text-decoration: none;
   display: flex;
   width: 100%;
   align-items: center;
@@ -327,7 +342,7 @@
 
 .sidebar-user-action:hover {
   background: var(--erp-body-bg);
-  color: var(--erp-danger);
+  color: var(--erp-link-color);
 }
 
 /* --------------------------------------------------------------------- main */

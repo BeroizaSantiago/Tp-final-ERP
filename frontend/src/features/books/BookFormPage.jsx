@@ -9,7 +9,7 @@ import { ApiError } from '../../lib/api'
 import { money, number, toInput } from '../../lib/format'
 import { useApiResource } from '../../lib/useApiResource'
 import { useMasterOptions } from '../masters/useMasterOptions'
-import { createBook, getBook, updateBook } from './api'
+import { createBook, getBook, getBookMasterFields, updateBook, variantMasterFields } from './api'
 
 /** Identificadores comerciales propios de una variante. */
 const VARIANT_FIELDS = ['sku', 'bar_code']
@@ -33,10 +33,9 @@ function hasAnyAttribute(variant) {
 /**
  * Administrador de variantes de producto.
  *
- * Los datos bibliográficos pertenecen al libro. Cada variante conserva sus
- * propios SKU, ISBN, precio y stock.
+ * Cada variante conserva su propia clasificación, identificadores, precio y stock.
  */
-function VariantManager({ variants, onChange }) {
+function VariantManager({ variants, onChange, masterOptions, errors }) {
   const toast = useToast()
   const [showForm, setShowForm] = useState(false)
   const [editingIndex, setEditingIndex] = useState(null)
@@ -109,7 +108,7 @@ function VariantManager({ variants, onChange }) {
       <div className="form-section-head">
         <h3 className="form-section-title">Variantes</h3>
         <p className="form-section-text">
-          Cada variante tiene su propio SKU o ISBN, precio y stock. Los datos bibliográficos pertenecen al libro.
+          Cargá la editorial, el modelo, la colección, el SKU o ISBN, el precio y el stock de cada variante.
         </p>
       </div>
 
@@ -121,6 +120,7 @@ function VariantManager({ variants, onChange }) {
                 <tr>
                   <th>Identificación</th>
                   <th>SKU</th>
+                  <th>Clasificación</th>
                   <th>Stock</th>
                   <th className="is-end">Acciones</th>
                 </tr>
@@ -132,6 +132,14 @@ function VariantManager({ variants, onChange }) {
                       {variant.bar_code || variant.sku || '—'}
                     </td>
                     <td>{variant.sku || '—'}</td>
+                    <td>
+                      {variantMasterFields.map(({ field, options }) => (
+                        masterOptions[options].find(({ value }) => value === variant[field])?.label
+                      )).filter(Boolean).join(' · ') || '—'}
+                      {Object.entries(errors).filter(([field]) => field.startsWith(`variants.${index}.`)).map(([field, message]) => (
+                        <div key={field} className="erp-invalid-feedback">{message}</div>
+                      ))}
+                    </td>
                     <td>{number(Number(variant.current_stock) || 0)}</td>
                     <td className="is-end">
                       <button
@@ -192,6 +200,18 @@ function VariantManager({ variants, onChange }) {
                 value={formData.current_stock}
                 onChange={(e) => handleFieldChange('current_stock', e.target.value)}
               />
+
+              {variantMasterFields.map(({ field, label, options }) => (
+                <Select
+                  key={field}
+                  name={`variant_${field}`}
+                  label={label}
+                  value={formData[field] ?? ''}
+                  onChange={(event) => handleFieldChange(field, event.target.value)}
+                  options={masterOptions[options]}
+                  placeholder="Sin asignar"
+                />
+              ))}
             </div>
 
             <div className="variant-form-actions">
@@ -407,7 +427,7 @@ export function BookFormPage() {
   const { options: models } = useMasterOptions('product-models')
   const { options: collections } = useMasterOptions('collections')
   const { options: authors } = useMasterOptions('authors')
-  const masterOptions = { categories, brands, publishers, models, collections, authors }
+  const masterOptions = { categories, brands, publishers, models, collections }
 
   const { data: product, error: loadError } = useApiResource(
     isEditing ? `/products/${id}` : null,
@@ -441,6 +461,7 @@ export function BookFormPage() {
         bar_code: v.bar_code || '',
         price_a_with_tax: v.price_a_with_tax ? String(v.price_a_with_tax) : '',
         current_stock: v.current_stock ? String(v.current_stock) : '0',
+        ...Object.fromEntries(variantMasterFields.map(({ field }) => [field, toInput(v[field])])),
       })))
     }
 
@@ -565,11 +586,12 @@ export function BookFormPage() {
           <Select
             name="author_id"
             label="Autor"
+            required
             value={values.author_id}
             onChange={change('author_id')}
             error={errors.author_id}
             options={authors}
-            placeholder="Sin Autor"
+            placeholder="Seleccioná un autor"
           />
 
           <TextInput
@@ -639,58 +661,20 @@ export function BookFormPage() {
         </div>
       </FormSection>
 
-      <FormSection title="Clasificación" description="Dónde está publicado el libro.">
+      <FormSection title="Clasificación">
         <div className="form-grid">
-          <Select
-            name="category_id"
-            label="Categoría"
-            value={values.category_id}
-            onChange={change('category_id')}
-            error={errors.category_id}
-            options={categories}
-            placeholder="Sin categoría"
-          />
-
-          <Select
-            name="brand_id"
-            label="Marca / Editorial"
-            value={values.brand_id}
-            onChange={change('brand_id')}
-            error={errors.brand_id}
-            options={brands}
-            placeholder="Sin marca"
-          />
-
-          <Select
-            name="publisher_id"
-            label="Editorial"
-            value={values.publisher_id}
-            onChange={change('publisher_id')}
-            error={errors.publisher_id}
-            options={publishers}
-            placeholder="Sin editorial"
-          />
-
-          <Select
-            name="product_model_id"
-            label="Modelo"
-            value={values.product_model_id}
-            onChange={change('product_model_id')}
-            error={errors.product_model_id}
-            options={models}
-            placeholder="Sin modelo"
-          />
-
-          <Select
-            name="collection_id"
-            label="Colección"
-            value={values.collection_id}
-            onChange={change('collection_id')}
-            error={errors.collection_id}
-            options={collections}
-            placeholder="Sin colección"
-          />
-
+          {getBookMasterFields(values.has_variants).map(({ field, label, options }) => (
+            <Select
+              key={field}
+              name={field}
+              label={label}
+              value={values[field]}
+              onChange={change(field)}
+              error={errors[field]}
+              options={masterOptions[options]}
+              placeholder="Sin asignar"
+            />
+          ))}
         </div>
       </FormSection>
 
@@ -820,6 +804,8 @@ export function BookFormPage() {
         <VariantManager
           variants={variants}
           onChange={setVariants}
+          masterOptions={masterOptions}
+          errors={errors}
         />
       ) : null}
 

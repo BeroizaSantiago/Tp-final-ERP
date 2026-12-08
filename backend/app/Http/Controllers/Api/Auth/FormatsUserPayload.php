@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Auth;
 
 use App\Models\User;
+use App\Services\ErpLogo;
 
 /**
  * Formato de usuario compartido por los endpoints de sesión y de alta.
@@ -23,6 +24,7 @@ trait FormatsUserPayload
             'username' => $user->username,
             'email' => $user->email,
             'role' => $user->role?->name,
+            'logo_url' => app(ErpLogo::class)->url(),
             'last_login_at' => $user->last_login_at?->toIso8601String(),
         ];
     }

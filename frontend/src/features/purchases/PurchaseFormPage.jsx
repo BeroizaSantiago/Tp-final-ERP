@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 
 import { BackLink, Field, FormSection, Select, TextInput } from '../../components/fields'
 import { Icon } from '../../components/icons'
 import { useToast } from '../../context/ToastContext'
 import { ApiError } from '../../lib/api'
-import { money } from '../../lib/format'
+import { date, money, number } from '../../lib/format'
+import { useApiResource } from '../../lib/useApiResource'
 import { RemoteSearchSelect, useRemoteSearch } from './RemoteSearchSelect'
 import { ProviderFormModal } from './ProviderFormModal'
-import { createPurchase, getProduct, listStockLocations, searchProducts, searchProviders, variantColor, variantLabel } from './api'
+import { createPurchase, getProduct, listPurchaseReceptions, listStockLocations, searchProducts, searchProviders, variantColor, variantLabel } from './api'
 
 const RECEIPT_TYPES = ['Factura', 'Nota de Crédito', 'Nota de Débito', 'Ticket', 'Recibo', 'Sin Factura']
 const LETTERS = ['A', 'B', 'C', 'X']
@@ -169,6 +170,35 @@ function PurchaseItemRow({ index, item, onChange, onRemove }) {
 export function PurchaseFormPage() {
   const navigate = useNavigate()
   const toast = useToast()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const receptionId = searchParams.get('recepcion') ?? ''
+  const [receptionPrices, setReceptionPrices] = useState({})
+  const { data: receptionData, error: receptionError, loading: loadingReception } = useApiResource(
+    receptionId ? `/purchase-receptions/${encodeURIComponent(receptionId)}` : null,
+  )
+  const reception = String(receptionData?.data?.id) === receptionId ? receptionData.data : null
+  const receptionSelection = useMemo(() => reception ? {
+    label: `Recepción N.º ${reception.id} · ${reception.purchase_order?.order_number ?? date(reception.received_at)}`,
+  } : null, [reception])
+  const receivedItems = (reception?.items ?? []).filter((item) => Number(item.quantity_accepted) > 0)
+    .map((item) => ({
+      reception_item_id: item.id,
+      product_id: item.product_id,
+      product_label: item.product?.name ?? item.purchase_order_item?.description ?? 'Producto',
+      quantity: item.quantity_accepted,
+      unit_price: String(item.purchase_order_item?.unit_price ?? 0),
+      tax_percentage: /^exent[oa]$/i.test(item.product?.aliquot_name ?? '') ? '0' : '21',
+      ...receptionPrices[item.id],
+    }))
+  const receptionSearch = useRemoteSearch(async (search) => {
+    const result = await listPurchaseReceptions({ search, available_for_purchase: 1 })
+
+    return (result?.data ?? []).map((record) => ({
+      value: String(record.id),
+      label: `Recepción N.º ${record.id} · ${record.purchase_order?.order_number ?? date(record.received_at)}`,
+      hint: [record.provider?.name, record.delivery_note_number].filter(Boolean).join(' · '),
+    }))
+  })
 
   const [values, setValues] = useState({
     provider_id: '',
@@ -249,14 +279,22 @@ export function PurchaseFormPage() {
     setItems((current) => current.map((item, i) => (i === index ? row : item)))
   }
 
-  const total = items.reduce((acc, item) => acc + Number(item.quantity || 0) * Number(item.unit_price || 0), 0)
+  const displayedItems = receptionId ? receivedItems : items
+  const receiptType = receptionId && values.receipt_type_name.startsWith('Nota de ') ? 'Factura' : values.receipt_type_name
+  const total = displayedItems.reduce((acc, item) => acc + Number(item.quantity || 0) * Number(item.unit_price || 0), 0)
+  const invalidReception = Boolean(receptionId && (!reception || reception.purchase || !receivedItems.length))
 
   const handleSubmit = async (event) => {
     event.preventDefault()
 
-    const validItems = items.filter((item) => item.product_id)
+    const validItems = displayedItems.filter((item) => item.product_id)
 
-    if (!provider) {
+    if (invalidReception) {
+      toast.error('Recepción no disponible', 'Elegí una recepción pendiente de facturar.')
+      return
+    }
+
+    if (!receptionId && !provider) {
       toast.error('Falta el proveedor', 'Seleccioná un proveedor para la compra.')
       return
     }
@@ -270,20 +308,24 @@ export function PurchaseFormPage() {
 
     try {
       const payload = {
-        provider_id: Number(provider.value),
+        ...(receptionId ? { purchase_reception_id: Number(receptionId) } : {
+          provider_id: Number(provider.value),
+          branch_name: values.branch_name,
+          warehouse_name: values.warehouse_name,
+        }),
         issue_date: values.issue_date,
         payment_due_date: values.payment_due_date || null,
-        receipt_type_name: values.receipt_type_name,
+        receipt_type_name: receiptType,
         letter: values.letter,
         first_number: values.first_number,
         second_number: values.second_number,
         currency_name: values.currency_name,
-        branch_name: values.branch_name,
-        warehouse_name: values.warehouse_name,
         items: validItems.map((item) => ({
-          product_id: Number(item.product_id),
-          product_variant_id: item.product_variant_id ? Number(item.product_variant_id) : null,
-          quantity: Number(item.quantity),
+          ...(receptionId ? { reception_item_id: item.reception_item_id } : {
+            product_id: Number(item.product_id),
+            product_variant_id: item.product_variant_id ? Number(item.product_variant_id) : null,
+            quantity: Number(item.quantity),
+          }),
           unit_price: Number(item.unit_price),
           tax_percentage: Number(item.tax_percentage),
           discount_percentage: Number(item.discount_percentage || 0),
@@ -335,9 +377,37 @@ export function PurchaseFormPage() {
         </div>
       </div>
 
+      <FormSection title="Origen de la compra">
+        <RemoteSearchSelect
+          label="Recepción"
+          minChars={1}
+          placeholder="Buscá por número de recepción, orden, remito o proveedor…"
+          search={receptionSearch.query}
+          onSearch={receptionSearch.setQuery}
+          results={receptionSearch.results}
+          loading={receptionSearch.loading}
+          selected={receptionSelection}
+          onSelect={(picked) => setSearchParams(picked ? { recepcion: picked.value } : {}, { replace: true })}
+          action={receptionId && (
+            <button type="button" className="erp-btn erp-btn-outline erp-btn--sm"
+              onClick={() => setSearchParams({}, { replace: true })} disabled={saving}>
+              Usar compra directa
+            </button>
+          )}
+        />
+        {loadingReception && receptionId && <p className="form-help" role="status">Cargando recepción…</p>}
+        {receptionError && receptionId && <p className="form-help" role="alert">{receptionError.message}</p>}
+        {reception?.purchase && <p className="form-help" role="alert">Esta recepción ya tiene un comprobante registrado.</p>}
+        {reception && !reception.purchase && !receivedItems.length && (
+          <p className="form-help" role="alert">La recepción no tiene unidades aceptadas para facturar.</p>
+        )}
+      </FormSection>
+
       <FormSection title="Comprobante" description="Datos del encabezado de la compra.">
         <div className="form-grid">
-          <RemoteSearchSelect
+          {receptionId ? (
+            <TextInput label="Proveedor" value={reception?.provider?.name ?? ''} readOnly />
+          ) : <RemoteSearchSelect
             label="Proveedor"
             placeholder="Buscar proveedor por nombre, código o identificación…"
             search={providerSearch.query}
@@ -359,14 +429,14 @@ export function PurchaseFormPage() {
                 Nuevo proveedor
               </button>
             }
-          />
+          />}
 
           <Select
             name="receipt_type_name"
             label="Tipo comprobante"
-            value={values.receipt_type_name}
+            value={receiptType}
             onChange={change('receipt_type_name')}
-            options={RECEIPT_TYPES.map((value) => ({ value, label: value }))}
+            options={RECEIPT_TYPES.filter((value) => !receptionId || !value.startsWith('Nota de ')).map((value) => ({ value, label: value }))}
           />
 
           <Select
@@ -407,13 +477,13 @@ export function PurchaseFormPage() {
             onChange={change('payment_due_date')}
           />
 
-          <Select
+          {!receptionId && <Select
             name="warehouse_name"
             label="Depósito"
             value={values.warehouse_name}
             onChange={change('warehouse_name')}
             options={warehouses.map((warehouse) => ({ value: warehouse.name, label: warehouse.name }))}
-          />
+          />}
 
           <Select
             name="currency_name"
@@ -441,7 +511,36 @@ export function PurchaseFormPage() {
               </tr>
             </thead>
             <tbody>
-              {items.map((item, index) => (
+              {receptionId ? receivedItems.map((item) => (
+                <tr key={item.reception_item_id}>
+                  <td colSpan={3}><strong>{item.product_label}</strong></td>
+                  <td>{number(item.quantity)}</td>
+                  {[
+                    ['unit_price', 'Precio unitario'],
+                    ['tax_percentage', '% IVA'],
+                  ].map(([field, label]) => (
+                    <td key={field}>
+                      <input
+                        className="erp-control"
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        aria-label={`${label} de ${item.product_label}`}
+                        value={item[field]}
+                        onChange={(event) => {
+                          const value = event.target.value
+                          setReceptionPrices((current) => ({
+                            ...current,
+                            [item.reception_item_id]: { ...current[item.reception_item_id], [field]: value },
+                          }))
+                        }}
+                      />
+                    </td>
+                  ))}
+                  <td className="is-end"><strong>{money(Number(item.quantity) * Number(item.unit_price || 0))}</strong></td>
+                  <td />
+                </tr>
+              )) : items.map((item, index) => (
                 <PurchaseItemRow
                   key={index}
                   index={index}
@@ -455,10 +554,14 @@ export function PurchaseFormPage() {
         </div>
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1rem' }}>
-          <button type="button" className="erp-btn erp-btn-outline" onClick={() => setItems((current) => [...current, emptyItem()])}>
-            <Icon name="add" size={16} />
-            Agregar producto
-          </button>
+          {receptionId ? (
+            <span className="form-help">Las cantidades corresponden a las unidades aceptadas en la recepción.</span>
+          ) : (
+            <button type="button" className="erp-btn erp-btn-outline" onClick={() => setItems((current) => [...current, emptyItem()])}>
+              <Icon name="add" size={16} />
+              Agregar producto
+            </button>
+          )}
 
           <h4 style={{ margin: 0 }}>
             Total compra: <strong>{money(total)}</strong>
@@ -471,7 +574,7 @@ export function PurchaseFormPage() {
         <button className="erp-btn erp-btn-outline" type="button" onClick={() => navigate('/compras')} disabled={saving}>
           Cancelar
         </button>
-        <button className="erp-btn erp-btn-primary" type="submit" disabled={saving}>
+        <button className="erp-btn erp-btn-primary" type="submit" disabled={saving || invalidReception}>
           <Icon name="save" size={18} />
           {saving ? 'Guardando…' : 'Continuar a método de pago'}
         </button>

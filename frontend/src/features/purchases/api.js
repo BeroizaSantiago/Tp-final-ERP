@@ -57,6 +57,29 @@ export function createPurchaseOrder(payload) {
   return apiRequest('/purchase-orders', { method: 'POST', body: payload })
 }
 
+export async function downloadPurchaseOrderPdf(id, orderNumber) {
+  const token = getToken()
+  const response = await fetch(`${API_URL}/purchase-orders/${encodeURIComponent(id)}/pdf`, {
+    headers: {
+      Accept: 'application/pdf',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  })
+  if (!response.ok || !response.headers.get('Content-Type')?.includes('application/pdf')) {
+    throw new Error('No se pudo descargar el PDF de la orden.')
+  }
+
+  const url = URL.createObjectURL(await response.blob())
+  const link = document.createElement('a')
+  const number = String(orderNumber || id).replace(/[^a-zA-Z0-9_-]/g, '-')
+  link.href = url
+  link.download = `orden-de-compra-${number}.pdf`
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 /* ------------------------------------------------------- gastos varios */
 
 export function listMiscExpenses(params) {

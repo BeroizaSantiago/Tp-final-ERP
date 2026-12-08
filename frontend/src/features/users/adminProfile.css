@@ -1,0 +1,36 @@
+.admin-logo-editor {
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 24rem);
+  align-items: start;
+  gap: 1rem;
+}
+
+.admin-logo-preview {
+  display: grid;
+  width: 8rem;
+  height: 7rem;
+  padding: 0.75rem;
+  place-items: center;
+  border: 1px solid var(--erp-border-color);
+  border-radius: 0.75rem;
+  background: var(--erp-body-bg);
+  color: var(--erp-body-color);
+}
+
+.admin-logo-preview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+
+.admin-logo-controls .erp-control {
+  width: 100%;
+}
+
+@media (max-width: 520px) {
+  .admin-logo-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

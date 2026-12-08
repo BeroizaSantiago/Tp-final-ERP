@@ -1,0 +1,263 @@
+.reception-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+}
+
+.reception-order,
+.reception-upload,
+.reception-file-name {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.reception-order,
+.reception-upload {
+  flex-wrap: wrap;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--erp-border-color);
+  border-radius: 0.7rem;
+  background: var(--erp-body-bg);
+}
+
+.reception-upload {
+  border-style: dashed;
+}
+
+.reception-upload:focus-within {
+  border-color: var(--erp-primary);
+}
+
+.reception-file-icon {
+  display: grid;
+  flex: 0 0 2.35rem;
+  width: 2.35rem;
+  height: 2.35rem;
+  place-items: center;
+  border-radius: 0.55rem;
+  background: var(--erp-accent-soft);
+  color: var(--erp-link-color);
+}
+
+.reception-file-info {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.reception-file-info strong {
+  color: var(--erp-heading-color);
+  font-size: 0.88rem;
+}
+
+.reception-file-info small,
+.reception-item-title small {
+  display: block;
+  margin-top: 0.15rem;
+  color: var(--erp-body-color);
+  font-size: 0.78rem;
+}
+
+.reception-upload__list {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 0.75rem;
+}
+
+.reception-upload__file {
+  display: grid;
+  grid-template-columns: minmax(12rem, 1.2fr) minmax(8rem, 0.8fr) minmax(10rem, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.8rem;
+  border: 1px solid var(--erp-border-color);
+  border-radius: 0.7rem;
+  background: var(--erp-paper-bg);
+}
+
+.reception-upload__field {
+  margin: 0;
+  min-width: 0;
+}
+
+.reception-upload__file > button {
+  align-self: end;
+}
+
+.reception-empty,
+.reception-validation {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.8rem 1rem;
+  border-radius: 0.6rem;
+  background: var(--erp-body-bg);
+  color: var(--erp-body-color);
+  font-size: 0.88rem;
+}
+
+.reception-empty svg,
+.reception-validation svg {
+  flex-shrink: 0;
+}
+
+.reception-empty--padded {
+  margin: 1rem 1.15rem;
+}
+
+.reception-validation {
+  margin: 0 0 0.75rem;
+  border: 1px solid var(--erp-border-color);
+}
+
+.reception-table-wrap {
+  border: 1px solid var(--erp-border-color);
+  border-radius: 0.6rem;
+}
+
+.reception-entry-table {
+  min-width: 54rem;
+}
+
+.reception-item-title {
+  min-width: 12rem;
+}
+
+.reception-entry-table input[type='number'] {
+  min-width: 5rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.reception-entry-table input:not([type='number']) {
+  min-width: 9rem;
+}
+
+.reception-detail {
+  display: grid;
+  gap: 1rem;
+}
+
+.reception-detail .erp-card {
+  margin-bottom: 0;
+  min-width: 0;
+}
+
+.reception-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.reception-summary-card {
+  padding: 0.85rem 1rem;
+}
+
+.reception-summary-card dt {
+  color: var(--erp-body-color);
+  font-size: 0.82rem;
+}
+
+.reception-summary-card dd {
+  margin: 0.2rem 0 0;
+  color: var(--erp-heading-color);
+  font-size: 1.45rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.reception-notes {
+  border-top: 1px solid var(--erp-border-color);
+}
+
+.reception-notes strong {
+  display: block;
+  margin-bottom: 0.2rem;
+  color: var(--erp-heading-color);
+}
+
+.reception-attachments {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  align-items: start;
+  gap: 0.85rem;
+  padding: 1.15rem;
+}
+
+.reception-attachment {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--erp-border-color);
+  border-radius: 0.7rem;
+  background: var(--erp-paper-bg);
+}
+
+.reception-attachment-head,
+.reception-attachment-actions {
+  padding: 0.75rem;
+}
+
+.reception-attachment-preview {
+  display: block;
+  height: 12rem;
+  overflow: hidden;
+  background: var(--erp-body-bg);
+  border-block: 1px solid var(--erp-border-color);
+}
+
+.reception-attachment-preview img,
+.reception-attachment-preview iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  object-fit: contain;
+}
+
+.reception-attachment-description {
+  margin: 0;
+  padding: 0.65rem 0.75rem 0;
+  color: var(--erp-body-color);
+  font-size: 0.84rem;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.reception-attachment-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+@media (max-width: 850px) {
+  .reception-upload__file {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  }
+
+  .reception-upload__file .reception-file-name {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 600px) {
+  .reception-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .reception-upload .erp-btn {
+    flex-basis: 100%;
+  }
+
+  .reception-upload__file {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .reception-upload__file .reception-upload__field {
+    grid-column: 1 / -1;
+  }
+
+  .reception-upload__file > button {
+    grid-column: 2;
+  }
+}

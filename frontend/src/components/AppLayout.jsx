@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { SidebarChat } from '../features/ai/SidebarChat'
 
@@ -33,9 +33,7 @@ const PURCHASE_ENTRIES = [
   { to: '/compras/nueva', label: 'Nueva compra', icon: 'add' },
   { to: '/ordenes', label: 'Órdenes de compra', icon: 'fileList' },
   { to: '/recepciones', label: 'Recepciones de productos', icon: 'stack' },
-  { to: '/gastos', label: 'Gastos varios', icon: 'money' },
   { to: '/proveedores', label: 'Proveedores', icon: 'users' },
-  { to: '/tipos-de-gasto', label: 'Tipos de gasto', icon: 'priceTag' },
   { to: '/devoluciones-compras', label: 'Devoluciones Compras', icon: 'back' },
 ]
 
@@ -83,16 +81,30 @@ function ThemeButton() {
 function UserMenu({ onLogout }) {
   const { user } = useAuth()
   const [open, setOpen] = useState(false)
+  const menuRef = useRef(null)
+  const buttonRef = useRef(null)
 
   useEffect(() => {
     if (!open) {
       return undefined
     }
 
-    const close = () => setOpen(false)
-    window.addEventListener('click', close)
+    const closeOutside = (event) => {
+      if (!menuRef.current?.contains(event.target)) setOpen(false)
+    }
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') {
+        setOpen(false)
+        buttonRef.current?.focus()
+      }
+    }
+    document.addEventListener('pointerdown', closeOutside)
+    document.addEventListener('keydown', closeOnEscape)
 
-    return () => window.removeEventListener('click', close)
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
   }, [open])
 
   const initials = (user?.name ?? '?')
@@ -103,14 +115,22 @@ function UserMenu({ onLogout }) {
     .join('')
 
   return (
-    <div className="sidebar-user">
+    <div className="sidebar-user" ref={menuRef}>
       <div className="sidebar-user-row">
-        <button className="sidebar-user-button" type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+        <button
+          ref={buttonRef}
+          className="sidebar-user-button"
+          type="button"
+          onClick={() => setOpen((value) => !value)}
+          aria-expanded={open}
+          aria-controls={open ? 'sidebar-account-panel' : undefined}
+        >
           <span className="sidebar-user-avatar">{initials}</span>
           <span className="sidebar-user-meta">
             <strong>{user?.name ?? 'Usuario'}</strong>
             <small>{user?.role ?? 'Sin rol'}</small>
           </span>
+          <Icon name={open ? 'chevronDown' : 'chevronUp'} size={16} className="sidebar-user-chevron" />
         </button>
         <button
           className="sidebar-user-logout"
@@ -124,12 +144,14 @@ function UserMenu({ onLogout }) {
       </div>
 
       {open ? (
-        <div className="sidebar-user-menu" onClick={(event) => event.stopPropagation()}>
+        <div className="sidebar-user-menu" id="sidebar-account-panel">
           <p className="sidebar-user-email">{user?.email}</p>
-          <button className="sidebar-user-action" type="button" onClick={onLogout}>
-            <OutlinedIcon name="logout" size={16} />
-            Cerrar sesión
-          </button>
+          {user?.role === 'Administrador' && (
+            <NavLink className="sidebar-user-action" to="/perfil" onClick={() => setOpen(false)}>
+              <Icon name="settings" size={16} />
+              Mi perfil
+            </NavLink>
+          )}
         </div>
       ) : null}
     </div>
@@ -288,7 +310,9 @@ export function AppLayout() {
       <aside className="app-sidebar">
         <div className="app-sidebar-head">
           <NavLink className="app-sidebar-brand" to="/dashboard">
-            <Logo width={26} height={26} />
+            {user?.logo_url ? (
+              <img className="app-sidebar-brand-image" src={user.logo_url} alt="" />
+            ) : <Logo width={26} height={26} />}
             <span>ORBY</span>
           </NavLink>
           <button className="app-sidebar-close" type="button" onClick={() => setMobileNavOpen(false)} aria-label="Cerrar menú">

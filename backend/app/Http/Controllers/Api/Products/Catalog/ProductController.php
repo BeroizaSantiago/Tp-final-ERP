@@ -27,6 +27,24 @@ class ProductController extends Controller
     /** Campos que el backend espera como booleanos. */
     private const BOOLEAN_FIELDS = ['has_variants', 'auto_calculate_tax', 'is_active'];
 
+    private const VARIANT_MASTER_TABLES = [
+        'category_id' => 'product_categories',
+        'brand_id' => 'brands',
+        'publisher_id' => 'publishers',
+        'product_model_id' => 'product_models',
+        'collection_id' => 'collections',
+    ];
+
+    private function variantMasterRules(): array
+    {
+        $rules = [];
+        foreach (self::VARIANT_MASTER_TABLES as $field => $table) {
+            $rules["variants.*.{$field}"] = ['nullable', 'integer', Rule::exists($table, 'id')];
+        }
+
+        return $rules;
+    }
+
     /**
      * Normaliza booleanos que llegan como texto.
      *
@@ -126,7 +144,8 @@ class ProductController extends Controller
             'size',
             'color',
             'inventoryItems',
-            'variants' => fn ($query) => $query->where('is_active', true),
+            'variants' => fn ($query) => $query->where('is_active', true)
+                ->with(['category', 'brand', 'publisher', 'model', 'collection']),
             'images',
         ]);
     }
@@ -263,6 +282,7 @@ class ProductController extends Controller
             'variants.*.bar_code' => ['nullable', 'string', 'max:255', 'required_without:variants.*.sku', 'distinct'],
             'variants.*.price_a_with_tax' => ['nullable', 'numeric', 'min:0'],
             'variants.*.current_stock' => ['required', 'numeric', 'min:0'],
+            ...$this->variantMasterRules(),
             ], [
                 'name.required' => 'Ingresá el nombre del libro.',
                 'name.max' => 'El nombre no puede superar los 255 caracteres.',
@@ -284,6 +304,7 @@ class ProductController extends Controller
             }
 
             $imageUrls = $data['image_urls'] ?? [];
+            $variantsInput = $data['variants'] ?? [];
             unset($data['images'], $data['image_urls'], $data['auto_calculate_tax'], $data['variants']);
 
             $data['has_variants'] = $request->boolean('has_variants', false);
@@ -304,8 +325,6 @@ class ProductController extends Controller
             if (count($request->file('images', [])) + count($imageUrls) > self::MAX_IMAGES) {
                 throw ValidationException::withMessages(['images' => 'Podés cargar como máximo 6 imágenes en total.']);
             }
-
-            $variantsInput = $request->input('variants', []);
 
             $product = DB::transaction(function () use ($data, $request, $imageUrls, $variantsInput) {
                 $product = Product::create($data);
@@ -354,6 +373,7 @@ class ProductController extends Controller
                             'current_stock' => $stock,
                             'available_stock' => $stock,
                             'is_active' => true,
+                            ...array_intersect_key($variantData, self::VARIANT_MASTER_TABLES),
                         ]);
 
                         if ($stock > 0) {
@@ -479,6 +499,7 @@ class ProductController extends Controller
                 'variants.*.bar_code' => ['nullable', 'string', 'max:255', 'required_without:variants.*.sku', 'distinct'],
                 'variants.*.price_a_with_tax' => ['nullable', 'numeric', 'min:0'],
                 'variants.*.current_stock' => ['required', 'numeric', 'min:0'],
+                ...$this->variantMasterRules(),
         ], [
             'name.required' => 'Ingresá el nombre del libro.',
             'name.max' => 'El nombre no puede superar los 255 caracteres.',
@@ -507,9 +528,8 @@ class ProductController extends Controller
             $this->calculateTaxInclusivePrices($data, $tax);
         }
 
+        $variantsInput = $data['variants'] ?? null;
         unset($data['images'], $data['image_urls'], $data['remove_image_ids'], $data['auto_calculate_tax'], $data['variants']);
-
-        $variantsInput = $request->input('variants', []);
 
         DB::transaction(function () use ($product, $data, $imagesToRemove, $newImages, $newImageUrls, $variantsInput) {
             $product->update($data);
@@ -550,6 +570,7 @@ class ProductController extends Controller
 
                 foreach ($variantsInput as $variantData) {
                     $stock = (float) ($variantData['current_stock'] ?? 0);
+                    $masters = array_intersect_key($variantData, self::VARIANT_MASTER_TABLES);
 
                     $variant = ! empty($variantData['id'])
                         ? $product->variants()->whereKey($variantData['id'])->first()
@@ -561,6 +582,7 @@ class ProductController extends Controller
                             'bar_code' => $variantData['bar_code'] ?? $variant->bar_code,
                             'price_a_with_tax' => $variantData['price_a_with_tax'] ?? $variant->price_a_with_tax,
                             'is_active' => true,
+                            ...$masters,
                         ]);
                     } else {
                         $variant = ProductVariant::create([
@@ -571,6 +593,7 @@ class ProductController extends Controller
                             'current_stock' => $stock,
                             'available_stock' => $stock,
                             'is_active' => true,
+                            ...$masters,
                         ]);
                     }
 

@@ -8,7 +8,7 @@ import { useToast } from '../../context/ToastContext'
 import { ApiError } from '../../lib/api'
 import { dateTime, money, number } from '../../lib/format'
 import { useApiResource } from '../../lib/useApiResource'
-import { setBookStatus } from './api'
+import { getBookMasterFields, setBookStatus, variantMasterFields } from './api'
 
 /** Fila de dato para las fichas de detalle. */
 function Detail({ label, value, wide }) {
@@ -190,12 +190,13 @@ export function BookDetailPage() {
               <Detail label="Código interno" value={product.code} />
               <Detail label="Código de referencia" value={product.reference_code} />
               <Detail label="Alícuota" value={product.aliquot_name} />
-              <Detail label="Categoría" value={relationName(product.category, product.category)} />
-              <Detail label="Marca" value={relationName(product.brand, product.brand)} />
-              {/* Editorial y colección no tienen columna de texto: sólo la relación. */}
-              <Detail label="Editorial" value={relationName(product.publisher)} />
-              <Detail label="Modelo" value={relationName(product.model, product.model)} />
-              <Detail label="Colección" value={relationName(product.collection)} />
+              {getBookMasterFields(product.has_variants).map(({ label, relation }) => (
+                <Detail
+                  key={relation}
+                  label={label}
+                  value={relationName(product[relation], typeof product[relation] === 'string' ? product[relation] : null)}
+                />
+              ))}
               <Detail label="Unidad de medida" value={product.unit_measure_name} />
               <Detail label="Variantes" value={product.has_variants ? 'Sí' : 'No'} />
               <Detail label="Costo con descuento" value={money(product.cost_with_discount)} />
@@ -252,7 +253,7 @@ export function BookDetailPage() {
             </div>
           </section>
 
-          {variants.length ? (
+          {product.has_variants && variants.length ? (
             <section className="erp-card">
               <div className="erp-card-head">
                 <h2 className="erp-card-title">Variantes</h2>
@@ -265,17 +266,27 @@ export function BookDetailPage() {
                     <tr>
                       <th>SKU</th>
                       <th>Código de barras</th>
+                      <th>Clasificación</th>
                       <th className="is-center">Stock</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {variants.map((variant) => (
-                      <tr key={variant.id}>
-                        <td>{variant.sku || '—'}</td>
-                        <td>{variant.bar_code || '—'}</td>
-                        <td className="is-center">{number(variant.current_stock)}</td>
-                      </tr>
-                    ))}
+                    {variants.map((variant) => {
+                      const masters = variantMasterFields.filter(({ relation }) => variant[relation]?.name)
+
+                      return (
+                        <tr key={variant.id}>
+                          <td>{variant.sku || '—'}</td>
+                          <td>{variant.bar_code || '—'}</td>
+                          <td>
+                            {masters.length ? masters.map(({ label, relation }) => (
+                              <div key={relation}>{label} · {variant[relation].name}</div>
+                            )) : '—'}
+                          </td>
+                          <td className="is-center">{number(variant.current_stock)}</td>
+                        </tr>
+                      )
+                    })}
                   </tbody>
                 </table>
               </div>

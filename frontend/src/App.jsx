@@ -40,6 +40,7 @@ import { ProvidersPage } from './features/purchases/ProvidersPage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/PlaceholderPages'
 import { UsersPage } from './features/users/UsersPage'
+import { AdminProfilePage } from './features/users/AdminProfilePage'
 import { HOME_PATH } from './lib/routes'
 import { StockMovementReportPage } from './features/reports/StockMovementReportPage'
 import { SpecializedReportPage } from './features/reports/SpecializedReportPage'
@@ -76,6 +77,7 @@ export default function App() {
         <Route path="/" element={<Navigate to={HOME_PATH} replace />} />
         <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/usuarios" element={<UsersPage />} />
+        <Route path="/perfil" element={<AdminProfilePage />} />
         <Route path="/asistente-ia" element={<AIAssistantPage />} />
 
         <Route path="/libros" element={<BookListPage />} />
@@ -120,6 +122,7 @@ export default function App() {
         <Route path="/gastos/:id/pago" element={<ExpensePaymentPage />} />
         <Route path="/proveedores" element={<ProvidersPage />} />
         <Route path="/reportes/trazabilidad-stock" element={<StockMovementReportPage />} />
+        <Route path="/reportes/especializados/stock" element={<Navigate to="/stock" replace />} />
         <Route path="/reportes/especializados/:type" element={<SpecializedReportPage />} />
         <Route path="/reportes/especializados" element={<Navigate to="/reportes/especializados/ventas" replace />} />
 

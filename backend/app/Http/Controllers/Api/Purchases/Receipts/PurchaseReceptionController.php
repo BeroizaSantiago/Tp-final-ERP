@@ -21,11 +21,6 @@ use Illuminate\Validation\Rule;
 
 class PurchaseReceptionController extends Controller
 {
-    private const REGISTERED_STATUSES = [
-        'Registrada',
-        'Con incidencias',
-    ];
-
     public function index(Request $request): JsonResponse
     {
         $data = $request->validate([
@@ -33,6 +28,7 @@ class PurchaseReceptionController extends Controller
             'status' => ['nullable', 'string', 'max:50'],
             'provider_id' => ['nullable', 'integer', 'exists:providers,id'],
             'per_page' => ['nullable', 'integer', 'between:5,100'],
+            'available_for_purchase' => ['sometimes', 'boolean'],
         ]);
 
         $query = PurchaseReception::query()
@@ -41,6 +37,12 @@ class PurchaseReceptionController extends Controller
                 'purchaseOrder',
                 'items.product',
             ]);
+
+        if ($request->boolean('available_for_purchase')) {
+            $query->whereIn('status_name', PurchaseReception::REGISTERED_STATUSES)
+                ->whereDoesntHave('purchase')
+                ->whereHas('items', fn ($items) => $items->where('quantity_accepted', '>', 0));
+        }
 
         if (!empty($data['search'])) {
             $search = trim($data['search']);
@@ -119,7 +121,7 @@ class PurchaseReceptionController extends Controller
                             return $receptionItem->reception
                                 && in_array(
                                     $receptionItem->reception->status_name,
-                                    self::REGISTERED_STATUSES,
+                                    PurchaseReception::REGISTERED_STATUSES,
                                     true
                                 );
                         })
@@ -160,6 +162,7 @@ class PurchaseReceptionController extends Controller
             ->with([
                 'provider',
                 'purchaseOrder',
+                'purchase:id,purchase_reception_id,full_number',
                 'items.product',
                 'items.purchaseOrderItem',
                 'attachments',
@@ -269,7 +272,7 @@ class PurchaseReceptionController extends Controller
                         'ri.purchase_reception_id'
                     )
                     ->where('ri.purchase_order_item_id', $orderItem->id)
-                    ->whereIn('r.status_name', self::REGISTERED_STATUSES)
+                    ->whereIn('r.status_name', PurchaseReception::REGISTERED_STATUSES)
                     ->sum('ri.quantity_received');
 
                 $pending = max(
@@ -402,7 +405,7 @@ class PurchaseReceptionController extends Controller
                         'ri.purchase_reception_id'
                     )
                     ->where('ri.purchase_order_item_id', $orderItem->id)
-                    ->whereIn('r.status_name', self::REGISTERED_STATUSES)
+                    ->whereIn('r.status_name', PurchaseReception::REGISTERED_STATUSES)
                     ->sum('ri.quantity_received');
 
                 if ($receivedTotal > 0) {

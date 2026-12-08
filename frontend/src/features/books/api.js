@@ -1,5 +1,19 @@
 import { apiRequest } from '../../lib/api'
 
+export const bookMasterFields = [
+  { field: 'category_id', label: 'Categoría', options: 'categories', relation: 'category' },
+  { field: 'brand_id', label: 'Marca', options: 'brands', relation: 'brand' },
+  { field: 'publisher_id', label: 'Editorial', options: 'publishers', relation: 'publisher', perVariant: true },
+  { field: 'product_model_id', label: 'Modelo', options: 'models', relation: 'model', perVariant: true },
+  { field: 'collection_id', label: 'Colección', options: 'collections', relation: 'collection', perVariant: true },
+]
+
+export const variantMasterFields = bookMasterFields.filter(({ perVariant }) => perVariant)
+
+export function getBookMasterFields(hasVariants) {
+  return hasVariants ? bookMasterFields.filter(({ perVariant }) => !perVariant) : bookMasterFields
+}
+
 /**
  * API del catálogo de libros.
  *
@@ -88,11 +102,7 @@ export function toProductPayload(values, { imageUrls = [], removeImageIds = [] }
     product_type_name: optional(values.product_type_name),
     principal_provider_name: optional(values.principal_provider_name),
 
-    category_id: optional(values.category_id),
-    brand_id: optional(values.brand_id),
-    publisher_id: optional(values.publisher_id),
-    product_model_id: optional(values.product_model_id),
-    collection_id: optional(values.collection_id),
+    ...Object.fromEntries(getBookMasterFields(values.has_variants).map(({ field }) => [field, optional(values[field])])),
     author_id: optional(values.author_id),
 
     aliquot_name: values.aliquot_name || 'IVA 21%',
@@ -177,19 +187,21 @@ function toFormData(payload) {
   return formData
 }
 
+function toVariantPayload(variant) {
+  return {
+    id: variant.id || null,
+    sku: variant.sku || null,
+    bar_code: variant.bar_code || null,
+    price_a_with_tax: variant.price_a_with_tax || null,
+    current_stock: variant.current_stock ?? 0,
+    // Una selección vacía viaja también en multipart para poder quitar el maestro.
+    ...Object.fromEntries(variantMasterFields.map(({ field }) => [field, variant[field] ?? ''])),
+  }
+}
+
 export function createBook(values, { files = [], imageUrls = [], variants = null } = {}) {
   const payload = toProductPayload(values, { imageUrls })
-
-  // Si se proporcionan variantes, las incluimos en el payload
-  if (variants !== null) {
-    payload.variants = variants.map((v) => ({
-      id: v.id || null,
-      sku: v.sku || null,
-      bar_code: v.bar_code || null,
-      price_a_with_tax: v.price_a_with_tax || null,
-      current_stock: v.current_stock ?? 0,
-    }))
-  }
+  if (variants !== null) payload.variants = variants.map(toVariantPayload)
 
   // Sin archivos se manda JSON; con archivos hace falta multipart.
   if (!files.length) {
@@ -205,16 +217,7 @@ export function createBook(values, { files = [], imageUrls = [], variants = null
 export function updateBook(id, values, { files = [], imageUrls = [], removeImageIds = [], variants = null } = {}) {
   const payload = toProductPayload(values, { imageUrls, removeImageIds })
 
-  // Si se proporcionan variantes, las incluimos en el payload
-  if (variants !== null) {
-    payload.variants = variants.map((v) => ({
-      id: v.id || null,
-      sku: v.sku || null,
-      bar_code: v.bar_code || null,
-      price_a_with_tax: v.price_a_with_tax || null,
-      current_stock: v.current_stock ?? 0,
-    }))
-  }
+  if (variants !== null) payload.variants = variants.map(toVariantPayload)
 
   if (!files.length) {
     return apiRequest(`/products/${id}`, { method: 'PUT', body: payload })

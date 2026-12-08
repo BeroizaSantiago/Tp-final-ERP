@@ -2,10 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\UpdateProfilePasswordRequest;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View;
 
 /**
@@ -20,15 +19,10 @@ class UserController extends Controller
         return view('users.profile', ['user' => $request->user()]);
     }
 
-    public function updatePassword(Request $request): RedirectResponse
+    public function updatePassword(UpdateProfilePasswordRequest $request): RedirectResponse
     {
-        $data = $request->validate([
-            'current_password' => ['required', 'current_password'],
-            'password' => ['required', 'confirmed', Password::min(6)],
-        ]);
-
         $request->user()->update([
-            'password' => Hash::make($data['password']),
+            'password' => $request->validated('password'),
         ]);
 
         return back()->with('success', 'Contraseña actualizada correctamente.');

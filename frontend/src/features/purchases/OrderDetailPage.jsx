@@ -1,10 +1,13 @@
+import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 
 import { Badge } from '../../components/Badge'
 import { BackLink } from '../../components/fields'
+import { Icon } from '../../components/icons'
+import { useToast } from '../../context/ToastContext'
 import { dateTime, money, number } from '../../lib/format'
 import { useApiResource } from '../../lib/useApiResource'
-import { statusTone } from './api'
+import { downloadPurchaseOrderPdf, statusTone } from './api'
 
 function Detail({ label, value, wide }) {
   return (
@@ -19,6 +22,8 @@ function Detail({ label, value, wide }) {
 export function OrderDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const toast = useToast()
+  const [downloading, setDownloading] = useState(false)
 
   const { data: order, loading, error } = useApiResource(`/purchase-orders/${id}`, { deps: [id] })
 
@@ -43,6 +48,17 @@ export function OrderDetailPage() {
   const items = order.items ?? []
   const totalQuantity = items.reduce((sum, item) => sum + Number(item.quantity ?? 0), 0)
 
+  async function downloadPdf() {
+    setDownloading(true)
+    try {
+      await downloadPurchaseOrderPdf(order.id, order.order_number)
+    } catch (error) {
+      toast.error('No se pudo descargar la orden', error.message)
+    } finally {
+      setDownloading(false)
+    }
+  }
+
   return (
     <>
       <div className="page-head">
@@ -56,6 +72,10 @@ export function OrderDetailPage() {
 
         <div className="page-actions">
           <Badge tone={statusTone(order.status_name)}>{order.status_name ?? 'Pendiente'}</Badge>
+          <button className="erp-btn erp-btn-outline" type="button" onClick={downloadPdf} disabled={downloading}>
+            <Icon name="fileList" size={17} />
+            {downloading ? 'Descargando…' : 'Descargar PDF'}
+          </button>
         </div>
       </div>
 

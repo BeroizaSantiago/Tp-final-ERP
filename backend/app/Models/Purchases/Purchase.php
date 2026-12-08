@@ -26,6 +26,11 @@ class Purchase extends Model
         return $this->belongsTo(Provider::class);
     }
 
+    public function reception()
+    {
+        return $this->belongsTo(PurchaseReception::class, 'purchase_reception_id');
+    }
+
     public function items()
     {
         return $this->hasMany(PurchaseItem::class);

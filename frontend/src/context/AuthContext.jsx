@@ -72,6 +72,22 @@ export function AuthProvider({ children }) {
     setStatus('guest')
   }, [])
 
+  const updateLogo = useCallback(async (file) => {
+    const token = getToken()
+    const body = new FormData()
+    body.append('logo', file)
+    const response = await apiRequest('/profile/erp-logo', { method: 'POST', body })
+    setUser((current) => current && getToken() === token ? { ...current, logo_url: response.logo_url } : current)
+  }, [])
+
+  const updateProfile = useCallback(async (profile) => {
+    const token = getToken()
+    const response = await apiRequest('/profile', { method: 'PUT', body: profile })
+    setUser((current) => current && getToken() === token ? { ...current, ...response.user } : current)
+
+    return response.profile
+  }, [])
+
   const value = useMemo(
     () => ({
       user,
@@ -79,8 +95,10 @@ export function AuthProvider({ children }) {
       isAuthenticated: status === 'authenticated',
       login,
       logout,
+      updateLogo,
+      updateProfile,
     }),
-    [user, status, login, logout],
+    [user, status, login, logout, updateLogo, updateProfile],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

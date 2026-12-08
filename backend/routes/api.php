@@ -76,6 +76,10 @@ Route::middleware('auth:sanctum')->group(function () {
 });
 
 Route::middleware(['auth:sanctum', \App\Http\Middleware\RequireAdministrator::class])->group(function () {
+    Route::get('/profile', [\App\Http\Controllers\Api\Auth\ProfileController::class, 'show']);
+    Route::put('/profile', [\App\Http\Controllers\Api\Auth\ProfileController::class, 'update']);
+    Route::put('/profile/password', [\App\Http\Controllers\Api\Auth\ProfileController::class, 'updatePassword']);
+    Route::post('/profile/erp-logo', [\App\Http\Controllers\Api\Auth\ErpLogoController::class, 'update']);
     Route::get('/security/users', [SecurityUserController::class, 'index']);
     Route::post('/security/users', [SecurityUserController::class, 'store']);
     Route::get('/security/users/{user}', [SecurityUserController::class, 'show']);
@@ -278,6 +282,7 @@ Route::get('/purchase-receipts/{purchaseReceipt}', [PurchaseReceiptController::c
 Route::get('/purchase-orders', [PurchaseOrderController::class, 'index']);
 Route::post('/purchase-orders', [PurchaseOrderController::class, 'store']);
 Route::get('/purchase-orders/{purchaseOrder}', [PurchaseOrderController::class, 'show']);
+Route::get('/purchase-orders/{purchaseOrder}/pdf', [PurchaseOrderController::class, 'pdf'])->middleware('auth:sanctum');
 Route::get('/demo/purchase-orders/{purchaseOrder}', function ($purchaseOrder) {
     return view('purchases.purchase-orders.show', ['purchaseOrderId' => $purchaseOrder]);
 });

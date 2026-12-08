@@ -82,6 +82,13 @@ export function PurchaseDetailPage() {
           <Detail label="Proveedor" value={purchase.provider_name ?? purchase.provider?.name} />
           <Detail label="Tipo de comprobante" value={purchase.receipt_type_name} />
           <Detail label="Número" value={purchase.full_number} />
+          {purchase.reception && (
+            <Detail label="Recepción" value={
+              <Link to={`/recepciones/${purchase.reception.id}`}>
+                N.º {purchase.reception.id}{purchase.reception.delivery_note_number ? ` · Remito ${purchase.reception.delivery_note_number}` : ''}
+              </Link>
+            } />
+          )}
           <Detail label="Fecha" value={dateTime(purchase.issue_date)} />
           <Detail label="Moneda" value={purchase.currency_name ?? 'Pesos'} />
           <Detail label="Vencimiento" value={purchase.payment_due_date ? dateTime(purchase.payment_due_date) : null} />

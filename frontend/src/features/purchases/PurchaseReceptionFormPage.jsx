@@ -1,11 +1,16 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
 import { BackLink, FormSection, TextInput, Textarea } from '../../components/fields'
+import { Badge } from '../../components/Badge'
 import { Icon } from '../../components/icons'
 import { useToast } from '../../context/ToastContext'
 import { ApiError } from '../../lib/api'
-import { createPurchaseReception, listPendingPurchaseOrders, uploadReceptionAttachments } from './api'
+import { date, number } from '../../lib/format'
+import { createPurchaseReception, listPendingPurchaseOrders, statusTone, uploadReceptionAttachments } from './api'
+import './reception.css'
+
+const maxAttachments = 10
 
 function localDateTime() {
   const date = new Date()
@@ -35,6 +40,7 @@ const emptyQuantities = () => ({
 export function PurchaseReceptionFormPage() {
   const navigate = useNavigate()
   const toast = useToast()
+  const fileInput = useRef(null)
 
   const [orders, setOrders] = useState([])
   const [orderId, setOrderId] = useState('')
@@ -157,7 +163,7 @@ export function PurchaseReceptionFormPage() {
 
   function addFiles(event) {
     const selected = Array.from(event.target.files ?? [])
-    const remaining = 10 - files.length
+    const remaining = maxAttachments - files.length
     const acceptedFiles = selected.slice(0, remaining)
 
     if (selected.length > remaining) {
@@ -255,11 +261,6 @@ export function PurchaseReceptionFormPage() {
     setSaving(true)
 
     try {
-        console.log('Datos enviados a Laravel:', {
-  purchase_order_id: Number(orderId),
-  received_at: receivedAt,
-  items: payloadItems,
-})
       const response = await createPurchaseReception({
         purchase_order_id: Number(orderId),
         received_at: receivedAt,
@@ -335,9 +336,8 @@ export function PurchaseReceptionFormPage() {
 
       <FormSection
         title="Datos de la recepción"
-        description="Seleccioná la orden de compra y registrá los datos de entrega."
       >
-        <div className="form-grid">
+        <div className="form-grid reception-fields">
           <label className="field">
             <span className="field-label">Orden de compra *</span>
             <select
@@ -387,21 +387,13 @@ export function PurchaseReceptionFormPage() {
         </div>
 
         {selectedOrder && (
-          <div className="erp-card">
-            <strong>
-              {selectedOrder.provider?.name
-                ?? selectedOrder.provider_name
-                ?? 'Proveedor'}
-            </strong>
-            <p>
-              Orden: {selectedOrder.order_number ?? `#${selectedOrder.id}`}
-            </p>
-            <p>
-              Fecha de emisión: {selectedOrder.issue_date ?? '—'}
-            </p>
-            <p>
-              Estado: {selectedOrder.status_name ?? '—'}
-            </p>
+          <div className="reception-order">
+            <span className="reception-file-icon"><Icon name="fileList" size={20} /></span>
+            <div className="reception-file-info">
+              <strong>{selectedOrder.provider?.name ?? selectedOrder.provider_name ?? 'Proveedor'}</strong>
+              <small>Orden {selectedOrder.order_number ?? `#${selectedOrder.id}`} · {date(selectedOrder.issue_date)}</small>
+            </div>
+            <Badge tone={statusTone(selectedOrder.status_name)}>{selectedOrder.status_name ?? 'Sin estado'}</Badge>
           </div>
         )}
       </FormSection>
@@ -410,17 +402,18 @@ export function PurchaseReceptionFormPage() {
         title="Productos recibidos"
         description="Indicá las cantidades entregadas, aceptadas y rechazadas para cada producto pendiente."
       >
-        {!selectedOrder && (
-          <p>Seleccioná una orden para consultar sus productos pendientes.</p>
-        )}
-
-        {selectedOrder && pendingItems.length === 0 && (
-          <p>Esta orden no tiene productos pendientes de recepción.</p>
+        {pendingItems.length === 0 && (
+          <div className="reception-empty">
+            <Icon name="box" size={20} />
+            <span>
+              {selectedOrder ? 'Esta orden no tiene productos pendientes de recepción.' : 'Seleccioná una orden para ver sus productos pendientes.'}
+            </span>
+          </div>
         )}
 
         {pendingItems.length > 0 && (
-          <div className="table-scroll">
-            <table className="erp-table">
+          <div className="table-scroll reception-table-wrap">
+            <table className="erp-table reception-entry-table">
               <thead>
                 <tr>
                   <th>Producto</th>
@@ -442,26 +435,26 @@ export function PurchaseReceptionFormPage() {
 
                   return (
                     <tr key={item.id}>
-                      <td style={{ minWidth: '14rem' }}>
+                      <td className="reception-item-title">
                         <strong>
                           {item.description
                             ?? item.product?.name
                             ?? `Producto #${item.product_id}`}
                         </strong>
                         {item.product?.code && (
-                          <small style={{ display: 'block' }}>
+                          <small>
                             Código: {item.product.code}
                           </small>
                         )}
                       </td>
 
-                      <td>{Number(item.quantity).toLocaleString('es-AR')}</td>
+                      <td>{number(item.quantity)}</td>
                       <td>
-                        {Number(item.quantity_received_total ?? 0).toLocaleString('es-AR')}
+                        {number(item.quantity_received_total ?? 0)}
                       </td>
                       <td>
                         <strong>
-                          {Number(item.quantity_pending ?? 0).toLocaleString('es-AR')}
+                          {number(item.quantity_pending ?? 0)}
                         </strong>
                       </td>
 
@@ -515,6 +508,7 @@ export function PurchaseReceptionFormPage() {
                           maxLength={5000}
                           disabled={saving}
                           placeholder="Incidencias…"
+                          aria-label={`Observaciones de ${item.description ?? item.product?.name ?? item.id}`}
                         />
                       </td>
                     </tr>
@@ -526,76 +520,47 @@ export function PurchaseReceptionFormPage() {
         )}
       </FormSection>
 
-    <FormSection
-        title="Remitos y archivos"
-        description="Adjuntá el remito del proveedor, fotos de productos dañados u otros documentos."
-      >
+      <FormSection title="Remitos y archivos">
         <div className="reception-upload">
-          <label
-            htmlFor="reception-files"
-            className={`reception-upload__area ${
-              saving || files.length >= 10
-                ? 'reception-upload__area--disabled'
-                : ''
-            }`}
+          <span className="reception-file-icon"><Icon name="upload" size={20} /></span>
+          <div className="reception-file-info">
+            <strong>{files.length === maxAttachments ? 'Límite de archivos alcanzado' : 'Adjuntá remitos o fotos de incidencias'}</strong>
+            <small>PDF, JPG, PNG o WebP · Hasta 10 MB por archivo · {files.length} de {maxAttachments} seleccionados</small>
+          </div>
+          <input
+            ref={fileInput}
+            type="file"
+            accept=".pdf,.jpg,.jpeg,.png,.webp"
+            multiple
+            hidden
+            disabled={saving || files.length >= maxAttachments}
+            onChange={addFiles}
+          />
+          <button
+            type="button"
+            className="erp-btn erp-btn-outline"
+            onClick={() => fileInput.current?.click()}
+            disabled={saving || files.length >= maxAttachments}
           >
-      
-
-            <strong className="reception-upload__title">
-              {files.length >= 10
-                ? 'Límite de archivos alcanzado'
-                : 'Adjuntá tus documentos'}
-            </strong>
-
-            <span className="reception-upload__description">
-              Seleccioná remitos, comprobantes o fotos de incidencias.
-            </span>
-
-            <span className="erp-btn erp-btn-primary reception-upload__button">
-              <Icon name="folder-open" size={17} />
-              {files.length ? 'Agregar más archivos' : 'Seleccionar archivos'}
-            </span>
-
-            <span className="reception-upload__hint">
-              PDF, JPG, PNG o WebP · Máximo 10 MB por archivo
-            </span>
-
-            <span className="reception-upload__counter">
-              {files.length} de 10 archivos seleccionados
-            </span>
-          </label>
+            {files.length ? 'Agregar archivos' : 'Seleccionar archivos'}
+          </button>
         </div>
 
         {files.length > 0 && (
           <div className="reception-upload__list">
-            <div className="reception-upload__list-header">
-              <strong>Archivos adjuntos</strong>
-              <span>{files.length}/10</span>
-            </div>
-
             {files.map((item, index) => (
               <div
                 key={`${item.file.name}-${index}`}
                 className="reception-upload__file"
               >
-                <span className="reception-upload__file-icon">
-                  <Icon
-                    name={
-                      item.file.type === 'application/pdf'
-                        ? 'file-text'
-                        : 'image'
-                    }
-                    size={22}
-                  />
-                </span>
-
-                <div className="reception-upload__file-info">
-                  <strong title={item.file.name}>
-                    {item.file.name}
-                  </strong>
-                  <small>
-                    {(item.file.size / 1024 / 1024).toFixed(2)} MB
-                  </small>
+                <div className="reception-file-name">
+                  <span className="reception-file-icon">
+                    <Icon name={item.file.type === 'application/pdf' ? 'fileList' : 'image'} size={19} />
+                  </span>
+                  <div className="reception-file-info">
+                    <strong>{item.file.name}</strong>
+                    <small>{(item.file.size / 1024 / 1024).toFixed(2)} MB</small>
+                  </div>
                 </div>
 
                 <label className="field reception-upload__field">
@@ -644,8 +609,9 @@ export function PurchaseReceptionFormPage() {
         )}
       </FormSection>
 
-      {validationError && (
-        <p className="form-help" role="status" style={{ marginTop: '1rem' }}>
+      {orderId && validationError && (
+        <p className="reception-validation" role="status">
+          <Icon name="info" size={17} />
           {validationError}
         </p>
       )}

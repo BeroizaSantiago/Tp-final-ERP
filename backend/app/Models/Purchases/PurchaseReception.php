@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class PurchaseReception extends Model
 {
+    public const REGISTERED_STATUSES = ['Registrada', 'Con incidencias'];
+
     protected $guarded = [];
 
     protected $casts = [
@@ -16,6 +18,11 @@ class PurchaseReception extends Model
     public function purchaseOrder()
     {
         return $this->belongsTo(PurchaseOrder::class);
+    }
+
+    public function purchase()
+    {
+        return $this->hasOne(Purchase::class);
     }
 
     public function provider()

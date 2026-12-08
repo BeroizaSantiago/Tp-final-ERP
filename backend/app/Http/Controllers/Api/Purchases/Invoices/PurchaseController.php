@@ -8,11 +8,13 @@ use App\Models\Products\ProductVariant;
 use App\Models\Purchases\Provider;
 use App\Models\Purchases\Purchase;
 use App\Models\Purchases\PurchaseItem;
+use App\Models\Purchases\PurchaseReception;
 use App\Models\Stock\InventoryItem;
 use App\Models\Stock\StockMovement;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use App\Services\Finance\ProviderPaymentOrderService;
 
 /**
@@ -78,6 +80,7 @@ class PurchaseController extends Controller
     {
         return $purchase->load([
             'provider',
+            'reception:id,delivery_note_number,purchase_order_id',
             'items.product',
             'items.variant.size',
             'items.variant.color',
@@ -87,8 +90,10 @@ class PurchaseController extends Controller
 
     public function store(Request $request)
     {
+        $fromReception = $request->filled('purchase_reception_id');
         $data = $request->validate([
-            'provider_id' => ['required', 'exists:providers,id'],
+            'purchase_reception_id' => ['nullable', 'integer', 'exists:purchase_receptions,id'],
+            'provider_id' => [Rule::requiredIf(!$fromReception), 'exists:providers,id'],
             'issue_date' => ['required', 'date'],
             'payment_due_date' => ['nullable', 'date'],
             'vat_imputation_date' => ['nullable', 'date'],
@@ -97,14 +102,15 @@ class PurchaseController extends Controller
             'letter' => ['nullable', 'string'],
             'first_number' => ['nullable', 'string'],
             'second_number' => ['nullable', 'string'],
-            'branch_name' => ['required', 'string', 'max:255'],
-            'warehouse_name' => ['required', 'string', 'max:255'],
+            'branch_name' => [Rule::requiredIf(!$fromReception), 'string', 'max:255'],
+            'warehouse_name' => [Rule::requiredIf(!$fromReception), 'string', 'max:255'],
             'currency_name' => ['nullable', 'string', 'max:100'],
 
             'items' => ['required', 'array', 'min:1'],
-            'items.*.product_id' => ['required', Rule::exists('products', 'id')->where('is_active', true)],
+            'items.*.reception_item_id' => [Rule::requiredIf($fromReception), 'integer', 'distinct'],
+            'items.*.product_id' => [Rule::requiredIf(!$fromReception), Rule::exists('products', 'id')->where('is_active', true)],
             'items.*.product_variant_id' => ['nullable', 'exists:product_variants,id'],
-            'items.*.quantity' => ['required', 'numeric', 'min:0.01'],
+            'items.*.quantity' => [Rule::requiredIf(!$fromReception), 'numeric', 'min:0.01'],
             'items.*.unit_price' => ['required', 'numeric', 'min:0'],
             'items.*.discount_percentage' => ['nullable', 'numeric', 'min:0'],
             'items.*.tax_percentage' => ['nullable', 'numeric', 'min:0'],
@@ -114,6 +120,11 @@ class PurchaseController extends Controller
         ]);
 
         return DB::transaction(function () use ($data) {
+            $receptionId = $data['purchase_reception_id'] ?? null;
+            if ($receptionId) {
+                $data = $this->applyReceptionSource($data, $receptionId);
+            }
+
             $provider = Provider::findOrFail($data['provider_id']);
 
             $taxedAmount = 0;
@@ -139,7 +150,7 @@ class PurchaseController extends Controller
                             'La variante seleccionada no pertenece al producto.'
                         );
                     }
-                } else {
+                } elseif (!$receptionId) {
                     $variant = ! $product->has_variants
                         ? app(\App\Services\StockService::class)->ensureTechnicalVariant($product)
                         : ProductVariant::with(['size', 'color'])
@@ -188,6 +199,7 @@ class PurchaseController extends Controller
             , '-');
 
             $purchase = Purchase::create([
+                'purchase_reception_id' => $receptionId,
                 'provider_id' => $provider->id,
                 'provider_name' => $provider->name . ' - ' . $provider->identification_number,
                 'branch_name' => $data['branch_name'],
@@ -247,6 +259,10 @@ class PurchaseController extends Controller
                     'tax_amount' => $calculated['line_tax'],
                     'total_amount' => $calculated['line_total'],
                 ]);
+
+                if ($receptionId) {
+                    continue;
+                }
 
                 if ($variant) {
                     $newStock = (float) $variant->current_stock + (float) $calculated['qty'];
@@ -329,6 +345,68 @@ class PurchaseController extends Controller
                 'items.variant.color',
             ]);
         });
+    }
+
+    private function applyReceptionSource(array $data, int $receptionId): array
+    {
+        $reception = PurchaseReception::query()->lockForUpdate()->findOrFail($receptionId);
+        if (!in_array($reception->status_name, PurchaseReception::REGISTERED_STATUSES, true)
+            || $reception->purchase()->exists()) {
+            throw ValidationException::withMessages([
+                'purchase_reception_id' => 'La recepción ya tiene un comprobante o no está disponible para facturar.',
+            ]);
+        }
+        if (in_array($data['receipt_type_name'], ['Nota de Crédito', 'Nota de Débito'], true)) {
+            throw ValidationException::withMessages([
+                'receipt_type_name' => 'Registrá un comprobante de compra para la recepción.',
+            ]);
+        }
+
+        $receivedItems = $reception->items()->where('quantity_accepted', '>', 0)->get()->keyBy('id');
+        $charges = collect($data['items'])->keyBy('reception_item_id');
+        if ($receivedItems->isEmpty() || $receivedItems->keys()->diff($charges->keys())->isNotEmpty()
+            || $receivedItems->count() !== $charges->count()) {
+            throw ValidationException::withMessages([
+                'items' => 'Cargá los importes de todos los ítems aceptados de esta recepción.',
+            ]);
+        }
+
+        $movements = DB::table('stock_movements as movements')
+            ->join('inventory_items as inventory', 'inventory.id', '=', 'movements.inventory_item_id')
+            ->where('movements.reference_type', 'purchase_reception')
+            ->where('movements.reference_id', $receptionId)
+            ->where('movements.quantity', '>', 0)
+            ->get(['inventory.product_id', 'inventory.product_variant_id', 'inventory.branch_name',
+                'inventory.warehouse_name', 'movements.quantity']);
+        $locations = $movements->unique(fn ($movement) => [$movement->branch_name, $movement->warehouse_name]);
+        if ($locations->count() !== 1 || !$locations->first()->branch_name || !$locations->first()->warehouse_name) {
+            throw ValidationException::withMessages([
+                'purchase_reception_id' => 'No se pudo identificar el depósito de la recepción.',
+            ]);
+        }
+
+        $movementsByProduct = $movements->groupBy('product_id');
+        foreach ($receivedItems->groupBy('product_id') as $productId => $items) {
+            $receivedStock = $movementsByProduct->get($productId, collect());
+            if ($receivedStock->pluck('product_variant_id')->unique()->count() !== 1
+                || abs($receivedStock->sum('quantity') - $items->sum('quantity_accepted')) > 0.00001) {
+                throw ValidationException::withMessages([
+                    'items' => 'Los ítems aceptados no coinciden con los movimientos de stock de la recepción.',
+                ]);
+            }
+        }
+
+        $data['provider_id'] = $reception->provider_id;
+        $data['branch_name'] = $locations->first()->branch_name;
+        $data['warehouse_name'] = $locations->first()->warehouse_name;
+        $data['items'] = $receivedItems->map(fn ($item) => [
+            ...$charges[$item->id],
+            'product_id' => $item->product_id,
+            'product_variant_id' => $movementsByProduct[$item->product_id]->first()->product_variant_id,
+            'quantity' => $item->quantity_accepted,
+        ])->values()->all();
+
+        return $data;
     }
 
     private function prefixFromReceiptType(string $type): string

@@ -58,7 +58,6 @@ export async function downloadStockMovementReport(filters, format) {
 const SPECIALIZED = {
   ventas: '/reports/sales/detailed',
   compras: '/reports/purchases/detailed',
-  stock: '/reports/stock/tree',
   rentabilidad: '/reports/products/margins/product',
 }
 
@@ -74,19 +73,17 @@ export function getSpecializedReport(type, filters) {
 export async function downloadSpecializedReport(type, filters, format) {
   const base = SPECIALIZED[type]
   const pdf = format === 'pdf'
-  if (type === 'stock' && pdf) throw new ApiError('El reporte de stock se exporta en Excel.')
-  const path = pdf ? `${base}/pdf?${reportQuery(filters)}` : `${base}/export?${reportQuery(filters, { format: type === 'stock' ? 'xlsx' : format })}`
+  const path = pdf ? `${base}/pdf?${reportQuery(filters)}` : `${base}/export?${reportQuery(filters, { format })}`
   const token = getToken()
   const response = await fetch(`${API_URL}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
   if (!response.ok) {
     const payload = await response.json().catch(() => null)
     throw new ApiError(payload?.message || 'No se pudo descargar el reporte.', { status: response.status })
   }
-  const extension = pdf ? 'pdf' : (type === 'stock' ? 'xlsx' : format)
   const url = URL.createObjectURL(await response.blob())
   const link = document.createElement('a')
   link.href = url
-  link.download = `reporte-${type}.${extension}`
+  link.download = `reporte-${type}.${format}`
   document.body.appendChild(link)
   link.click()
   link.remove()
