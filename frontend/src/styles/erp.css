@@ -128,7 +128,7 @@
   background: var(--erp-paper-bg);
   border: 1px solid var(--erp-border-color);
   border-radius: 0.85rem;
-  box-shadow: 0 0.125rem 0.375rem rgb(0 0 0 / 4%);
+  box-shadow: var(--erp-shadow-sm, 0 4px 18px rgb(112, 106, 155));
 }
 
 .report-summary-card--income { --summary-color: #22c55e; }

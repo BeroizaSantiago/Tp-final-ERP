@@ -33,7 +33,7 @@ const columns = [
     key: 'name',
     header: 'Libro',
     render: (row) => (
-      <div style={{ fontSize: '20px', fontWeight: 'bold' }}>
+      <div style={{ fontSize: '16px', fontWeight: 'bold' }}>
         {row.name || '—'}<br />
         <small>{row.author?.name ?? (typeof row.author === 'string' ? row.author : '—')}</small>
       </div>
@@ -42,20 +42,20 @@ const columns = [
   {
     key: 'current_stock',
     header: 'Stock',
-    render: (row) => <div style={{ fontSize: '20px' }}>{stockStatus(row.current_stock)}</div>,
+    render: (row) => <div style={{ fontSize: '15px' }}>{stockStatus(row.current_stock)}</div>,
   },
   {
     key: 'unit_value',
     header: 'Valor unitario',
     align: 'end',
-    render: (row) => <div style={{ fontSize: '20px' }}>{money(Number(row.price_a_with_tax ?? 0))}</div>,
+    render: (row) => <div style={{ fontSize: '15px' }}>{money(Number(row.price_a_with_tax ?? 0))}</div>,
   },
   {
     key: 'valuation',
     header: 'Valorización',
     align: 'end',
     render: (row) => (
-      <div style={{ fontSize: '20px', fontWeight: 'bold' }}>
+      <div style={{ fontSize: '15px', fontWeight: 'bold' }}>
         {money(Number(row.price_a_with_tax ?? 0) * Number(row.current_stock ?? 0))}
       </div>
     ),
